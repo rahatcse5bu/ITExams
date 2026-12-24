@@ -28,7 +28,8 @@ export function toId(id: string) {
 
 @Injectable()
 export class Db implements OnModuleInit, OnApplicationShutdown {
-  private client = new MongoClient(required('MONGODB_URI'), { maxPoolSize: 10 });
+  // Fails within 8 seconds, because Vercel stops a slow start before the default 30 and then logs nothing.
+  private client = new MongoClient(required('MONGODB_URI'), { maxPoolSize: 10, serverSelectionTimeoutMS: 8000 });
   // Uses the database named in the connection string, or "itexams" when it names none.
   private db = this.client.db(this.client.options.dbName === 'test' ? 'itexams' : undefined);
   users = this.db.collection<User>('users');
