@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { duration } from '../src/duration';
 import { api, type Exam, useAction, useLoad } from './api';
+import { Head } from './head';
 
 const fields = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 
@@ -86,19 +87,22 @@ export function People() {
   }
   return (
     <main>
-      <h1>People</h1>
-      <form onSubmit={add} className="stack">
-        <div className="two">
-          <label>Name<input name="name" required maxLength={80} autoComplete="off" /></label>
-          <label>Login<input name="login" required maxLength={80} autoComplete="off" autoCapitalize="none" /></label>
-        </div>
+      <Head title="People" />
+      <div className="split">
+      <form onSubmit={add} className="stack zone">
+        <h2>New account</h2>
+        <label>Name<input name="name" required maxLength={80} autoComplete="off" /></label>
+        <label>Login<input name="login" required maxLength={80} autoComplete="off" autoCapitalize="none" /></label>
         <label>Password<input name="password" required minLength={8} maxLength={200} autoComplete="off" /></label>
         <button className="primary" disabled={busy}>Create account</button>
         {message && <p role="status" className={message.ok ? 'ok' : 'error'}>{message.text}</p>}
       </form>
+      <div>
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && <p>No accounts yet. Create one above. To sit exams yourself, make a second account for yourself here.</p>}
       <ul className="rows">{data?.map((p) => <PersonRow key={p.id} person={p} />)}</ul>
+      </div>
+      </div>
     </main>
   );
 }

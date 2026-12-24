@@ -4,6 +4,7 @@ import { ExamForm, People } from './admin';
 import { duration } from '../src/duration';
 import { api, ApiError, type Exam, type Me, phaseEnd, phaseOf, useAction, useLoad, when } from './api';
 import { ExamPage } from './exam';
+import { Head } from './head';
 import './style.css';
 
 function useHash() {
@@ -34,16 +35,18 @@ function App() {
     <>
       <header>
         <a className="brand" href="#/">ITExams</a>
-        <nav>
+        {admin && <nav>
           <a href="#/" aria-current={hash === '#/people' ? undefined : 'page'}>Exams</a>
-          {admin && <a href="#/people" aria-current={hash === '#/people' ? 'page' : undefined}>People</a>}
-          <span className="hint">{me.name}</span>
+          <a href="#/people" aria-current={hash === '#/people' ? 'page' : undefined}>People</a>
+        </nav>}
+        <div className="account">
+          <span>{me.name}</span>
           <button onClick={() => void api('POST', '/logout').then(() => { location.hash = ''; setMe(null); }, (e: Error) => setError(e.message))}>Log out</button>
-        </nav>
+        </div>
       </header>
       {examId ? <ExamPage key={examId} id={examId} me={me} />
         : admin && hash === '#/people' ? <People />
-        : admin && hash === '#/new' ? <main><h1>New exam</h1><ExamForm onSaved={(id) => { location.hash = `#/exam/${id}`; }} /></main>
+        : admin && hash === '#/new' ? <main><Head title="New exam" back /><ExamForm onSaved={(id) => { location.hash = `#/exam/${id}`; }} /></main>
         : <ExamList admin={admin} />}
     </>
   );
@@ -59,8 +62,11 @@ function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   }
   return (
     <main className="login">
-      <h1>ITExams</h1>
-      <p>Set the questions, sit the exam, mark each other.</p>
+      <div className="welcome">
+        <h1>ITExams</h1>
+        <p>Set the questions, sit the exam, mark each other.</p>
+      </div>
+      <div className="enter">
       <form onSubmit={submit} className="stack">
         <label>Login<input name="login" required autoComplete="username" autoCapitalize="none" /></label>
         <label>Password<input name="password" type={visible ? 'text' : 'password'} required autoComplete="current-password" autoCapitalize="none" /></label>
@@ -69,6 +75,7 @@ function Login({ onLogin }: { onLogin: (me: Me) => void }) {
         {message && <p role="alert" className="error">{message.text}</p>}
       </form>
       <p className="hint">Need an account or a new password? Ask your admin.</p>
+      </div>
     </main>
   );
 }
@@ -77,15 +84,23 @@ const steps = {
   questions: ['Send questions', 'by'], waiting: ['Starts soon', 'on'], exam: ['Exam running', 'until'], marking: ['Mark scripts', 'by'],
 } as const;
 
+/** How far the exam has come, one bar for each step. The status beside it says the same in words. */
+function Track({ exam, now }: { exam: Exam; now: number }) {
+  const names = exam.type === 'mcq' ? ['questions', 'exam', 'results'] : ['questions', 'exam', 'marking', 'results'];
+  const phase = phaseOf(exam, now);
+  const current = names.indexOf(phase === 'waiting' ? 'exam' : phase);
+  return <div className="track" aria-hidden="true">{names.map((n, i) => <i key={n} className={i <= current ? 'on' : ''} />)}</div>;
+}
+
 function Status({ exam, now }: { exam: Exam; now: number }) {
   const phase = phaseOf(exam, now);
-  if (phase === 'results') return <span>Results are out</span>;
+  if (phase === 'results') return <div className="status"><strong>Results are out</strong></div>;
   const [name, word] = steps[phase];
   const end = exam[phaseEnd[phase]];
   // The list does not tick, so it shows whole minutes.
   const left = duration(Math.max(60_000, Math.floor((Date.parse(end) - now) / 60_000) * 60_000));
   return (
-    <div className="status">
+    <div className={phase === 'exam' ? 'status running' : 'status'}>
       <strong>{name}</strong>
       <p className="hint">{word} {when(end)} ({phase === 'waiting' ? `in ${left}` : `${left} left`})</p>
     </div>
@@ -99,10 +114,11 @@ function ExamList({ admin }: { admin: boolean }) {
   const now = Date.parse(data.now);
   const finished = (e: Exam) => phaseOf(e, now) === 'results';
   const list = (exams: Exam[]) => (
-    <ul className="rows">
+    <ul className="rows exams">
       {exams.map((e) => (
         <li key={e.id}>
           <div><a className="exam-link" href={`#/exam/${e.id}`}>{e.title}</a><p className="hint">{e.type === 'mcq' ? 'MCQ' : 'Written'}, {e.totalMarks} marks</p></div>
+          <Track exam={e} now={now} />
           <Status exam={e} now={now} />
         </li>
       ))}
@@ -112,8 +128,7 @@ function ExamList({ admin }: { admin: boolean }) {
   const past = data.exams.filter(finished);
   return (
     <main>
-      <h1>Exams</h1>
-      {admin && <a className="button primary" href="#/new">New exam</a>}
+      <Head title="Exams">{admin && <a className="button" href="#/new">New exam</a>}</Head>
       {open.length ? list(open) : <p>{admin ? 'No upcoming exams. Create one to get started.' : 'No upcoming exams. They appear here when your admin adds one.'}</p>}
       {past.length > 0 && <><h2>Finished</h2>{list(past)}</>}
     </main>

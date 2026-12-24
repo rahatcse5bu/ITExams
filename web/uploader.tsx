@@ -89,7 +89,7 @@ export function Uploader({ examId, kind, word, draftKey, sendLabel, onSent }: { 
 
   if (typing) {
     return (
-      <div className="uploader">
+      <div className="uploader zone">
         <RichText label="Your questions" initial={draft} onChange={(blocks) => { setDraft(blocks); saveDraft(draftKey!, blocks); }} />
         <p className="hint">Your text is kept on this device as you type. Next, you see it as pages and send them.</p>
         <button type="button" className="primary" onClick={finishTyping} disabled={busy}>{busy ? 'Working…' : 'Done typing'}</button>
@@ -98,7 +98,7 @@ export function Uploader({ examId, kind, word, draftKey, sendLabel, onSent }: { 
     );
   }
   return (
-    <div className="uploader">
+    <div className="uploader zone">
       <div className="actions">
         {draftKey && <button type="button" onClick={() => setTyping(true)} disabled={busy}>{isEmpty(draft) ? 'Type questions' : 'Edit typed questions'}</button>}
         <label className="button">

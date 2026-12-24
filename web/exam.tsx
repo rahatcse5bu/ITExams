@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { ExamForm } from './admin';
 import { duration } from '../src/duration';
 import { api, type Exam, type Me, type Phase, phaseEnd, phaseOf, useAction, useLoad, when } from './api';
+import { Head } from './head';
 import { McqEditor, McqPaper } from './mcq';
 import { Uploader } from './uploader';
 
@@ -30,11 +31,11 @@ export function ExamPage({ id, me }: { id: string; me: Me }) {
   const left = phase === 'results' ? '' : duration(Date.parse(exam[phaseEnd[phase]]) - now);
   return (
     <main>
-      <h1>{exam.title}</h1>
-      <p className="hint">{exam.type === 'mcq' ? 'MCQ' : 'Written'} exam, {exam.totalMarks} marks</p>
-      {exam.details && <p className="details">{exam.details}</p>}
-      {phase !== 'results' && <p className="countdown"><strong>{left}</strong> {countdown[phase]}</p>}
+      <Head title={exam.title} back note={`${exam.type === 'mcq' ? 'MCQ' : 'Written'} exam, ${exam.totalMarks} marks`}>
+        {phase !== 'results' && <p className="countdown"><strong>{left}</strong> {countdown[phase]}</p>}
+      </Head>
       <Timeline exam={exam} phase={phase} />
+      {exam.details && <p className="details">{exam.details}</p>}
       {phase === 'results' && <Results exam={exam} />}
       {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} left={left} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} me={me} reload={reload} />}
     </main>
