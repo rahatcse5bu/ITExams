@@ -5,6 +5,7 @@ import { duration } from './duration.js';
 import { mergePdf } from './merge.js';
 import { checkFile } from './pdf.js';
 import { rank } from './ranking.js';
+import { PAGE, typeset } from './typeset.js';
 
 const jpeg = Buffer.from('ffd8ffc0001108000a000a03011100021100031100ffd9', 'hex');
 async function pdf(pages: number) {
@@ -38,4 +39,23 @@ test('ranks by average, shares ties, leaves unmarked scripts unplaced', () => {
 test('duration shows the two largest units', () => {
   const s = 1000, min = 60 * s, h = 60 * min;
   assert.deepEqual([-5, 45 * s, 100 * min, 24 * h + 5 * min, 38 * h, 3 * h].map(duration), ['0 sec', '45 sec', '1 h 40 min', '1 d', '1 d 14 h', '3 h']);
+});
+
+test('typeset wraps, indents, numbers lists and starts new pages', () => {
+  const measure = (run: { text: string }) => run.text.length * 20;
+  const lines = (text: string, type: 'p' | 'ol' = 'p') => typeset([{ type, runs: [{ text }] }], measure)[0];
+  const right = PAGE.width - PAGE.margin;
+  const long = lines('word '.repeat(40).trim());
+  assert.equal(new Set(long.map((p) => p.y)).size, 3);
+  assert.ok(long.every((p) => p.text === ' ' || p.x + p.width <= right));
+  assert.equal(lines('if (x)\n  y();').find((p) => p.text === 'y();')!.x, PAGE.margin + 40);
+  assert.ok(lines('x'.repeat(200)).every((p) => p.x + p.width <= right));
+  // Half a bold word does not separate from its other half.
+  const split = typeset([{ type: 'p', runs: [{ text: 'a'.repeat(68) + ' bo', b: true }, { text: 'ld' }] }], measure)[0];
+  assert.equal(split.at(-1)!.y, split.at(-2)!.y);
+  const list = typeset(['a', 'b'].map((text) => ({ type: 'ol' as const, runs: [{ text }] })), measure)[0];
+  assert.deepEqual(list.map((p) => p.text), ['1.', 'a', '2.', 'b']);
+  const pages = typeset(Array.from({ length: 60 }, () => ({ type: 'p' as const, runs: [{ text: 'x' }] })), measure);
+  assert.equal(pages.flat().length, 60);
+  assert.ok(pages.length > 1 && pages.flat().every((p) => p.y <= PAGE.height - PAGE.margin));
 });

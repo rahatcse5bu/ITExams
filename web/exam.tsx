@@ -36,7 +36,7 @@ export function ExamPage({ id, me }: { id: string; me: Me }) {
       {phase !== 'results' && <p className="countdown"><strong>{left}</strong> {countdown[phase]}</p>}
       <Timeline exam={exam} phase={phase} />
       {phase === 'results' && <Results exam={exam} />}
-      {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} left={left} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} reload={reload} />}
+      {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} left={left} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} me={me} reload={reload} />}
     </main>
   );
 }
@@ -68,7 +68,7 @@ const Paper = ({ exam }: { exam: Detail }) =>
     ? <a className="button" href={`/api/exams/${exam.id}/questions.pdf`} target="_blank" rel="noreferrer">Open question paper</a>
     : <p>Nobody has sent questions for this exam.</p>;
 
-function UserView({ exam, phase, reload }: { exam: Detail; phase: Phase; reload: () => Promise<unknown> }) {
+function UserView({ exam, phase, me, reload }: { exam: Detail; phase: Phase; me: Me; reload: () => Promise<unknown> }) {
   const { myQuestion, myAnswer } = exam;
   const myScript = myAnswer && <p>You sent your answers on {when(myAnswer.submittedAt)}. {!exam.filesDeleted && <a href={`/api/answers/${myAnswer.id}/file`} target="_blank" rel="noreferrer">Open my script</a>}</p>;
   if (phase === 'questions' || phase === 'waiting') {
@@ -79,7 +79,7 @@ function UserView({ exam, phase, reload }: { exam: Detail; phase: Phase; reload:
           ? <p>You sent questions on {when(myQuestion.submittedAt)}. <a href={`/api/exams/${exam.id}/question`} target="_blank" rel="noreferrer">Open my questions</a></p>
           : phase === 'waiting' && <p>You did not send questions for this exam.</p>}
         {phase === 'questions'
-          ? <Uploader examId={exam.id} kind="question" sendLabel={myQuestion ? 'Replace my questions' : 'Send my questions'} onSent={reload} />
+          ? <Uploader examId={exam.id} kind="question" draftKey={`questions-${exam.id}-${me.id}`} sendLabel={myQuestion ? 'Replace my questions' : 'Send my questions'} onSent={reload} />
           : <p>The question paper opens here at {when(exam.startsAt)}.</p>}
       </section>
     );

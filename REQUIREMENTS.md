@@ -53,6 +53,7 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 
 ### 1. Question submission
 - Before the question deadline, each user uploads questions as a PDF or images. **[asked]**
+- Users can also type questions with rich text: bold, italic, underline, headings and lists. **[asked]** The text becomes pages of the PDF, and the editable text is kept only on the device where it was typed. **[proposed]**
 - All submissions for an exam are merged into one PDF. For now this is a plain merge, with no editing or selection. **[asked]**
 - A user can replace their upload until the deadline. **[approved]**
 - The merged PDF stays hidden until the exam starts. Users still know the questions they wrote. **[approved]**
