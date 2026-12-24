@@ -74,9 +74,10 @@ export class Db implements OnModuleInit, OnApplicationShutdown {
     return exam;
   }
 
-  /** "IT Exam-0001", "IT Exam-0002" and so on. The database counts, so two exams never share a number. */
-  async nextExamTitle() {
-    const counter = await this.counters.findOneAndUpdate({ _id: 'exam' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
+  /** "IT Exam-0001", "IT Exam-0002" and so on, counted separately for each type. The database counts, so two exams of a type never share a number. */
+  async nextExamTitle(type: ExamType) {
+    // Written exams keep the id from when both types shared one counter.
+    const counter = await this.counters.findOneAndUpdate({ _id: type === 'mcq' ? 'mcq' : 'exam' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
     return `IT Exam-${String(counter!.value).padStart(4, '0')}`;
   }
 

@@ -36,7 +36,7 @@ The admin picks the type when creating an exam, and it cannot change afterwards.
 - **Written**: features 1 to 4 below.
 - **MCQ**: feature 5 below.
 
-Exams are titled automatically in the order they are created: IT Exam-0001, IT Exam-0002 and so on. Both types share one sequence. **[asked]**
+Exams are titled automatically in the order they are created: IT Exam-0001, IT Exam-0002 and so on. Written and MCQ exams are numbered separately, so each type has its own IT Exam-0001. **[asked]**
 
 ## Exam timeline
 
@@ -109,7 +109,7 @@ All **[approved]**.
 | marks | answer, marker, mark; one per marker per answer |
 | pendingUploads | file path, exam, user; removed once submitted |
 | loginAttempts | address and login, count; removed after 15 minutes |
-| counters | the last exam number used |
+| counters | the last exam number used for each type |
 | mcqSets | exam, user, questions with options and correct option; one per user per exam |
 | mcqAnswers | exam, user, choices; one per user per exam |
 

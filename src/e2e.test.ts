@@ -75,6 +75,9 @@ test('a whole exam, with every phase enforced', async () => {
   assert.equal(await title(id), 'IT Exam-0001');
   const more = await Promise.all([1, 2, 3].map(() => admin('POST', '/exams', { ...info, ...dates('questions') })));
   assert.deepEqual((await Promise.all(more.map((r) => title(r.json.id)))).sort(), ['IT Exam-0002', 'IT Exam-0003', 'IT Exam-0004']);
+  // MCQ exams have their own numbers.
+  const mcq = await admin('POST', '/exams', { ...info, type: 'mcq', ...dates('questions') });
+  assert.equal(await title(mcq.json.id), 'IT Exam-0001');
 
   // Questions: replaceable, hidden until the start.
   assert.equal(await sendFile(ana, id, 'question', 5), 204);

@@ -91,7 +91,7 @@ export class ExamsController {
     if (type !== 'written' && type !== 'mcq') throw new BadRequestException('Choose written or MCQ.');
     const input = examInput(body, type);
     const instructions = await this.newInstructions(me, body.instructions) ?? null;
-    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, title: await this.db.nextExamTitle(), ...input, instructions });
+    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, title: await this.db.nextExamTitle(type), ...input, instructions });
     if (instructions) await this.db.pendingUploads.deleteOne({ _id: instructions });
     return { id: insertedId };
   }
