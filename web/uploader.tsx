@@ -1,6 +1,6 @@
 import { put } from '@vercel/blob/client';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { api, useAction } from './api';
+import { api, useAction, useUnsaved } from './api';
 import type { Part } from '../src/merge';
 import { preparePhoto } from './photo';
 
@@ -27,6 +27,8 @@ async function combine(files: File[]): Promise<{ type: string; body: Blob }> {
 export function Uploader({ examId, kind, word, sendLabel, onSent }: { examId: string; kind: 'question' | 'answer'; word?: boolean; sendLabel: string; onSent: () => Promise<unknown> }) {
   const [pages, setPages] = useState<Page[]>([]);
   const { busy, message, run } = useAction();
+  const [sent, setSent] = useState<number>();
+  useUnsaved(pages.length > 0);
   const latest = useRef(pages);
   latest.current = pages;
   useEffect(() => () => latest.current.forEach((p) => p.url && URL.revokeObjectURL(p.url)), []);
@@ -53,7 +55,10 @@ export function Uploader({ examId, kind, word, sendLabel, onSent }: { examId: st
     const { type, body } = await combine(pages.map((p) => p.file));
     if (body.size > MAX_MB * 1024 * 1024) throw new Error(`This is larger than ${MAX_MB} MB. Remove some pages or use smaller files.`);
     const { pathname, token } = await api<{ pathname: string; token: string }>('POST', `/exams/${examId}/uploads`, { kind, type });
-    await put(pathname, body, { access: 'private', token }).catch(() => { throw new Error('The upload did not finish. Check your connection and try again.'); });
+    setSent(0);
+    await put(pathname, body, { access: 'private', token, onUploadProgress: (p) => setSent(Math.round(p.percentage)) })
+      .catch(() => { throw new Error('The upload did not finish. Check your connection and try again.'); })
+      .finally(() => setSent(undefined));
     await api('POST', `/exams/${examId}/${kind}`, { pathname });
     setPages([]);
     await onSent();
@@ -96,6 +101,7 @@ export function Uploader({ examId, kind, word, sendLabel, onSent }: { examId: st
             ))}
           </ol>
           <button className="primary" onClick={send} disabled={busy}>{busy ? 'Working…' : sendLabel}</button>
+          {sent !== undefined && <label className="sending">Sending {sent}%. Keep this page open.<progress max={100} value={sent} /></label>}
         </>
       )}
       {message && <p role="status" className={message.ok ? 'ok' : 'error'}>{message.text}</p>}

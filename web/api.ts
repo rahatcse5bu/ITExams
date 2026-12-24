@@ -51,10 +51,29 @@ export function useAction() {
   return { busy, message, run };
 }
 
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** Asks before the user leaves a page with work that is not saved. The browser's back button is not covered. */
+export function useUnsaved(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return;
+    const unload = (e: BeforeUnloadEvent) => e.preventDefault();
+    const click = (e: MouseEvent) => {
+      if ((e.target as Element).closest('a[href^="#"]') && !confirm('Leave this page? Work you have not saved or sent will be lost.')) e.preventDefault();
+    };
+    addEventListener('beforeunload', unload);
+    addEventListener('click', click, true);
+    return () => { removeEventListener('beforeunload', unload); removeEventListener('click', click, true); };
+  }, [unsaved]);
+}
+
+export function when(iso: string) {
+  const date = new Date(iso);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return date.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year, hour: 'numeric', minute: '2-digit' });
+}
 
 export type Phase = 'questions' | 'waiting' | 'exam' | 'marking' | 'results';
+/** The time that ends each step. */
+export const phaseEnd = { questions: 'questionDeadline', waiting: 'startsAt', exam: 'answerDeadline', marking: 'markingDeadline' } as const;
 export function phaseOf(exam: Exam, now: number): Phase {
   if (now < Date.parse(exam.questionDeadline)) return 'questions';
   if (now < Date.parse(exam.startsAt)) return 'waiting';

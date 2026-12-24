@@ -1,5 +1,5 @@
 import { type FormEvent, useRef, useState } from 'react';
-import { api, useAction, useLoad } from './api';
+import { api, useAction, useLoad, useUnsaved } from './api';
 
 interface Draft { key: number; text: string; options: string[]; correct: number | null }
 let nextKey = 0;
@@ -8,16 +8,23 @@ const blank = (): Draft => ({ key: nextKey++, text: '', options: ['', '', '', ''
 export function McqEditor({ examId, onSaved }: { examId: string; onSaved: () => Promise<unknown> }) {
   const { data, error } = useLoad<Omit<Draft, 'key'>[]>(`/exams/${examId}/my-mcq`);
   if (error) return <p className="error">{error}</p>;
-  if (!data) return <p>Loading…</p>;
+  if (!data) return <p className="loading">Loading…</p>;
   return <EditorForm examId={examId} saved={data} onSaved={onSaved} />;
 }
 
 function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Draft, 'key'>[]; onSaved: () => Promise<unknown> }) {
   const [questions, setQuestions] = useState<Draft[]>(() => (saved.length ? saved.map((q) => ({ ...q, key: nextKey++ })) : [blank()]));
   const [dirty, setDirty] = useState(false);
+  const [added, setAdded] = useState<number>();
+  useUnsaved(dirty);
   const { busy, message, run } = useAction();
   function edit(next: Draft[]) { setQuestions(next); setDirty(true); }
   const change = (key: number, part: Partial<Draft>) => edit(questions.map((q) => (q.key === key ? { ...q, ...part } : q)));
+  function add() {
+    const question = blank();
+    setAdded(question.key);
+    edit([...questions, question]);
+  }
   function save(e: FormEvent) {
     e.preventDefault();
     void run(async () => {
@@ -36,7 +43,7 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
             <li key={q.key}>
               <fieldset disabled={busy}>
                 <legend>Question {i + 1}</legend>
-                <textarea aria-label={`Question ${i + 1}`} rows={2} required maxLength={2000} value={q.text} onChange={(e) => change(q.key, { text: e.target.value })} />
+                <textarea autoFocus={q.key === added} aria-label={`Question ${i + 1}`} rows={2} required maxLength={2000} value={q.text} onChange={(e) => change(q.key, { text: e.target.value })} />
                 {q.options.map((option, j) => (
                   <div className="option-edit" key={j}>
                     <input type="radio" name={`correct-${q.key}`} required checked={q.correct === j} onChange={() => change(q.key, { correct: j })} aria-label={`Option ${'ABCD'[j]} is correct`} />
@@ -49,8 +56,8 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
           ))}
         </ol>
         <div className="actions">
-          <button type="button" disabled={busy || questions.length >= 100} onClick={() => edit([...questions, blank()])}>Add a question</button>
-          <button className="primary" disabled={busy}>Save my questions</button>
+          <button type="button" disabled={busy || questions.length >= 100} onClick={add}>Add a question</button>
+          <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save my questions'}</button>
         </div>
         {message && !(message.ok && dirty) && <p role="status" className={message.ok ? 'ok' : 'error'}>{message.text}</p>}
         {dirty && !busy && <p className="hint">You have changes that are not saved.</p>}
@@ -61,11 +68,11 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
 
 interface Question { id: string; text: string; options: string[]; choice: number | null; correct?: number }
 
-export function McqPaper({ examId, open, admin }: { examId: string; open: boolean; admin?: boolean }) {
+export function McqPaper({ examId, open, left, admin }: { examId: string; open: boolean; left?: string; admin?: boolean }) {
   const { data, error } = useLoad<Question[]>(`/exams/${examId}/mcq`);
   const [answered, setAnswered] = useState<Record<string, true>>({});
   if (error) return <p className="error">{error}</p>;
-  if (!data) return <p>Loading…</p>;
+  if (!data) return <p className="loading">Loading…</p>;
   const count = data.filter((q) => q.choice !== null || answered[q.id]).length;
   return (
     <section>
@@ -75,7 +82,7 @@ export function McqPaper({ examId, open, admin }: { examId: string; open: boolea
       <ol className="questions">
         {data.map((q, i) => <QuestionItem key={q.id} examId={examId} q={q} n={i + 1} open={open} admin={admin} onAnswered={() => setAnswered((a) => ({ ...a, [q.id]: true }))} />)}
       </ol>
-      {open && data.length > 0 && <p className="progress" role="status">{count} of {data.length} answered</p>}
+      {open && data.length > 0 && <p className="progress"><span role="status">{count} of {data.length} answered</span><span>{left} left</span></p>}
     </section>
   );
 }

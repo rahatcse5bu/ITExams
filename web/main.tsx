@@ -1,7 +1,8 @@
 import { type FormEvent, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ExamForm, People } from './admin';
-import { api, ApiError, type Exam, type Me, phaseOf, useAction, useLoad, when } from './api';
+import { duration } from '../src/duration';
+import { api, ApiError, type Exam, type Me, phaseEnd, phaseOf, useAction, useLoad, when } from './api';
 import { ExamPage } from './exam';
 import './style.css';
 
@@ -24,7 +25,7 @@ function App() {
   }, []);
 
   if (error) return <main><p className="error">{error}</p></main>;
-  if (me === undefined) return <main><p>Loading…</p></main>;
+  if (me === undefined) return <main><p className="loading">Loading…</p></main>;
   if (!me) return <Login onLogin={setMe} />;
 
   const examId = /^#\/exam\/(\w+)$/.exec(hash)?.[1];
@@ -34,8 +35,8 @@ function App() {
       <header>
         <a className="brand" href="#/">ITExams</a>
         <nav>
-          <a href="#/">Exams</a>
-          {admin && <a href="#/people">People</a>}
+          <a href="#/" aria-current={hash === '#/people' ? undefined : 'page'}>Exams</a>
+          {admin && <a href="#/people" aria-current={hash === '#/people' ? 'page' : undefined}>People</a>}
           <span className="hint">{me.name}</span>
           <button onClick={() => void api('POST', '/logout').then(() => { location.hash = ''; setMe(null); }, (e: Error) => setError(e.message))}>Log out</button>
         </nav>
@@ -50,6 +51,7 @@ function App() {
 
 function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   const { busy, message, run } = useAction();
+  const [visible, setVisible] = useState(false);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
@@ -61,8 +63,9 @@ function Login({ onLogin }: { onLogin: (me: Me) => void }) {
       <p>Set the questions, sit the exam, mark each other.</p>
       <form onSubmit={submit} className="stack">
         <label>Login<input name="login" required autoComplete="username" autoCapitalize="none" /></label>
-        <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
-        <button className="primary" disabled={busy}>Log in</button>
+        <label>Password<input name="password" type={visible ? 'text' : 'password'} required autoComplete="current-password" autoCapitalize="none" /></label>
+        <label className="choice"><input type="checkbox" checked={visible} onChange={() => setVisible(!visible)} />Show password</label>
+        <button className="primary" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
         {message && <p role="alert" className="error">{message.text}</p>}
       </form>
       <p className="hint">Need an account or a new password? Ask your admin.</p>
@@ -70,25 +73,39 @@ function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   );
 }
 
-function status(exam: Exam, now: number) {
-  switch (phaseOf(exam, now)) {
-    case 'questions': return `Send questions by ${when(exam.questionDeadline)}`;
-    case 'waiting': return `Starts ${when(exam.startsAt)}`;
-    case 'exam': return `Exam running, answers due ${when(exam.answerDeadline)}`;
-    case 'marking': return `Mark scripts by ${when(exam.markingDeadline)}`;
-    case 'results': return 'Results are out';
-  }
+const steps = {
+  questions: ['Send questions', 'by'], waiting: ['Starts soon', 'on'], exam: ['Exam running', 'until'], marking: ['Mark scripts', 'by'],
+} as const;
+
+function Status({ exam, now }: { exam: Exam; now: number }) {
+  const phase = phaseOf(exam, now);
+  if (phase === 'results') return <span>Results are out</span>;
+  const [name, word] = steps[phase];
+  const end = exam[phaseEnd[phase]];
+  // The list does not tick, so it shows whole minutes.
+  const left = duration(Math.max(60_000, Math.floor((Date.parse(end) - now) / 60_000) * 60_000));
+  return (
+    <div className="status">
+      <strong>{name}</strong>
+      <p className="hint">{word} {when(end)} ({phase === 'waiting' ? `in ${left}` : `${left} left`})</p>
+    </div>
+  );
 }
 
 function ExamList({ admin }: { admin: boolean }) {
   const { data, error } = useLoad<{ now: string; exams: Exam[] }>('/exams');
   if (error) return <main><p className="error">{error}</p></main>;
-  if (!data) return <main><p>Loading…</p></main>;
+  if (!data) return <main><p className="loading">Loading…</p></main>;
   const now = Date.parse(data.now);
   const finished = (e: Exam) => phaseOf(e, now) === 'results';
   const list = (exams: Exam[]) => (
     <ul className="rows">
-      {exams.map((e) => <li key={e.id}><a className="exam-link" href={`#/exam/${e.id}`}>{e.title}</a><span>{status(e, now)}</span></li>)}
+      {exams.map((e) => (
+        <li key={e.id}>
+          <div><a className="exam-link" href={`#/exam/${e.id}`}>{e.title}</a><p className="hint">{e.type === 'mcq' ? 'MCQ' : 'Written'}, {e.totalMarks} marks</p></div>
+          <Status exam={e} now={now} />
+        </li>
+      ))}
     </ul>
   );
   const open = data.exams.filter((e) => !finished(e)).reverse();

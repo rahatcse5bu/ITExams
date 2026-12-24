@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { ExamForm } from './admin';
-import { api, type Exam, type Me, type Phase, phaseOf, useAction, useLoad, when } from './api';
+import { duration } from '../src/duration';
+import { api, type Exam, type Me, type Phase, phaseEnd, phaseOf, useAction, useLoad, when } from './api';
 import { McqEditor, McqPaper } from './mcq';
 import { Uploader } from './uploader';
 
@@ -24,19 +25,23 @@ export function ExamPage({ id, me }: { id: string; me: Me }) {
   }, [exam]);
 
   if (error) return <main><p className="error">{error}</p></main>;
-  if (!exam || !now) return <main><p>Loading…</p></main>;
+  if (!exam || !now) return <main><p className="loading">Loading…</p></main>;
   const phase = phaseOf(exam, now);
+  const left = phase === 'results' ? '' : duration(Date.parse(exam[phaseEnd[phase]]) - now);
   return (
     <main>
       <h1>{exam.title}</h1>
       <p className="hint">{exam.type === 'mcq' ? 'MCQ' : 'Written'} exam, {exam.totalMarks} marks</p>
       {exam.details && <p className="details">{exam.details}</p>}
+      {phase !== 'results' && <p className="countdown"><strong>{left}</strong> {countdown[phase]}</p>}
       <Timeline exam={exam} phase={phase} />
       {phase === 'results' && <Results exam={exam} />}
-      {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} reload={reload} />}
+      {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} left={left} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} reload={reload} />}
     </main>
   );
 }
+
+const countdown = { questions: 'left to send questions', waiting: 'until the exam starts', exam: 'left to send answers', marking: 'left to mark scripts' };
 
 function Timeline({ exam, phase }: { exam: Exam; phase: Phase }) {
   const steps: { phase: Phase[]; name: string; time: string }[] = [
@@ -100,36 +105,39 @@ function UserView({ exam, phase, reload }: { exam: Detail; phase: Phase; reload:
   );
 }
 
-function McqUserView({ exam, phase, reload }: { exam: Detail; phase: Phase; reload: () => Promise<unknown> }) {
+function McqUserView({ exam, phase, left, reload }: { exam: Detail; phase: Phase; left: string; reload: () => Promise<unknown> }) {
   if (phase === 'questions') return <McqEditor examId={exam.id} onSaved={reload} />;
   if (phase === 'waiting') {
     return <section><h2>Your questions</h2><p>{exam.myQuestion ? 'Your questions are in.' : 'You did not send questions for this exam.'} Everyone's questions open here at {when(exam.startsAt)}.</p></section>;
   }
-  return <McqPaper examId={exam.id} open={phase === 'exam'} />;
+  return <McqPaper examId={exam.id} open={phase === 'exam'} left={left} />;
 }
 
 interface Script { id: string; name: string; type: string; myMark: number | null }
 
 function Marking({ exam, open }: { exam: Detail; open: boolean }) {
   const { data, error } = useLoad<Script[]>(`/exams/${exam.id}/to-mark`);
+  const [marked, setMarked] = useState<Record<string, true>>({});
+  const count = data?.filter((s) => s.myMark !== null || marked[s.id]).length;
   return (
     <section>
       <h2>{open ? 'Mark these scripts' : 'Marks you gave'}</h2>
       {open && <p>Give each script a mark out of {exam.totalMarks}. Other users cannot see who gave which mark.</p>}
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && <p>Nobody else sent answers.</p>}
-      <ul className="rows">{data?.map((s) => <MarkRow key={s.id} script={s} total={exam.totalMarks} open={open} hasFile={!exam.filesDeleted} />)}</ul>
+      {open && !!data?.length && <p role="status" className={count === data.length ? 'ok' : ''}><strong>{count} of {data.length} marked</strong></p>}
+      <ul className="rows">{data?.map((s) => <MarkRow key={s.id} script={s} total={exam.totalMarks} open={open} hasFile={!exam.filesDeleted} onMarked={() => setMarked((m) => ({ ...m, [s.id]: true }))} />)}</ul>
     </section>
   );
 }
 
-function MarkRow({ script, total, open, hasFile }: { script: Script; total: number; open: boolean; hasFile: boolean }) {
+function MarkRow({ script, total, open, hasFile, onMarked }: { script: Script; total: number; open: boolean; hasFile: boolean; onMarked: () => void }) {
   const [saved, setSaved] = useState(script.myMark);
   const { busy, message, run } = useAction();
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const mark = Number(new FormData(e.currentTarget).get('mark'));
-    void run(async () => { await api('PUT', `/answers/${script.id}/mark`, { mark }); setSaved(mark); }, 'Mark saved.');
+    void run(async () => { await api('PUT', `/answers/${script.id}/mark`, { mark }); setSaved(mark); onMarked(); }, 'Mark saved.');
   }
   return (
     <li>

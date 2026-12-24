@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react';
+import { duration } from '../src/duration';
 import { api, type Exam, useAction, useLoad } from './api';
 
 const fields = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
@@ -20,8 +21,20 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
   const [type, setType] = useState(exam?.type ?? 'written');
   // MCQ exams mark themselves, so they have no marking deadline.
   const shown = dates.filter(([key]) => type === 'written' || key !== 'markingDeadline');
+  const [times, setTimes] = useState<Record<string, string>>(() => Object.fromEntries(dates.map(([key]) => [key, toInput(exam?.[key])])));
+  /** How far a time is after the one before it. Questions may close at the moment the exam starts; the others need a gap. */
+  function check(i: number) {
+    const [key] = shown[i];
+    if (i === 0 || !times[key] || !times[shown[i - 1][0]]) return;
+    const before = shown[i - 1][1].toLowerCase();
+    const gap = Date.parse(times[key]) - Date.parse(times[shown[i - 1][0]]);
+    if (gap < 0 || (gap === 0 && key !== 'startsAt')) return { ok: false, text: `This must be later than the ${before}. Check the date and AM/PM.` };
+    return { ok: true, text: gap ? `${duration(gap)} after the ${before}` : `Same time as the ${before}` };
+  }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const wrong = shown.find((_, i) => check(i)?.ok === false);
+    if (wrong) return (e.currentTarget.elements.namedItem(wrong[0]) as HTMLInputElement).focus();
     const f = fields(e);
     const body = { ...f, totalMarks: Number(f.totalMarks), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
     void run(async () => {
@@ -43,9 +56,15 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
       <label>Details<textarea name="details" rows={4} maxLength={5000} defaultValue={exam?.details} placeholder="Syllabus, rules, anything people should know" /></label>
       <label>Total marks<input name="totalMarks" type="number" required min="1" max="10000" step="any" defaultValue={exam?.totalMarks} /></label>
       <div className="two">
-        {shown.map(([key, label]) => (
-          <label key={key}>{label}<input name={key} type="datetime-local" required defaultValue={toInput(exam?.[key])} /></label>
-        ))}
+        {shown.map(([key, label], i) => {
+          const note = check(i);
+          return (
+            <div key={key}>
+              <label>{label}<input name={key} type="datetime-local" required value={times[key]} onChange={(e) => setTimes({ ...times, [key]: e.target.value })} aria-invalid={note?.ok === false} aria-describedby={`${key}-note`} /></label>
+              <p id={`${key}-note`} aria-live="polite" className={note?.ok === false ? 'error' : 'hint'}>{note?.text}</p>
+            </div>
+          );
+        })}
       </div>
       <p className="hint">Times are in your local time zone and must be in this order.</p>
       <button className="primary" disabled={busy}>{exam ? 'Save changes' : 'Create exam'}</button>
