@@ -113,7 +113,8 @@ input[type='radio'] { width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0;
 .circled { color: var(--red); font-size: 2.6rem; font-weight: 700; line-height: 1; padding: 1.3rem 1.5rem; border: 4px solid; border-radius: 48% 52% 55% 45% / 55% 47% 53% 45%; transform: rotate(-5deg); }
 
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+th, td { text-align: left; padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--rule); }
+td:nth-child(2) { overflow-wrap: anywhere; }
 th { color: var(--soft-ink); font-weight: 500; }
 th:last-child, td:last-child { text-align: right; padding-right: 0; }
 .me { font-weight: 700; }
@@ -123,4 +124,15 @@ th:last-child, td:last-child { text-align: right; padding-right: 0; }
   h1 { font-size: 1.75rem; }
   .timeline li { grid-template-columns: 1fr; }
   .timeline li::before { left: -2.75rem; }
+  header { padding: 0.4rem 1.1rem; row-gap: 0; }
+  nav { flex-wrap: nowrap; width: 100%; }
+  nav .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav button { flex: none; margin-left: auto; }
+}
+
+/* Finger-sized targets on phones and tablets. */
+@media (max-width: 40rem), (pointer: coarse) {
+  header a, .rows a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  summary { padding: 0.6rem 0; }
+  .option-edit input[type='radio'] { width: 1.75rem; height: 1.75rem; }
 }
