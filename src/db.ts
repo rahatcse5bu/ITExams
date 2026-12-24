@@ -1,0 +1,81 @@
+import { BadRequestException, Injectable, NotFoundException, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
+import { MongoClient, ObjectId } from 'mongodb';
+import { hashPassword } from './password.js';
+
+export type Role = 'admin' | 'user';
+export interface User { _id: ObjectId; name: string; login: string; passwordHash: string; role: Role }
+export type ExamType = 'written' | 'mcq';
+export interface Exam {
+  _id: ObjectId; type: ExamType; title: string; details: string; totalMarks: number;
+  questionDeadline: Date; startsAt: Date; answerDeadline: Date; markingDeadline: Date;
+}
+export interface Upload { _id: ObjectId; examId: ObjectId; userId: ObjectId; /** Null once the file has been deleted. */ file: string | null; type: FileType; submittedAt: Date }
+export interface PendingUpload { _id: string; examId: ObjectId; userId: ObjectId; kind: 'question' | 'answer'; type: FileType; createdAt: Date }
+export interface LoginAttempts { _id: string; count: number; expiresAt: Date }
+export interface Mark { _id: ObjectId; answerId: ObjectId; markerId: ObjectId; mark: number }
+export interface McqQuestion { id: string; text: string; options: string[]; correct: number }
+export interface McqSet { _id: ObjectId; examId: ObjectId; userId: ObjectId; questions: McqQuestion[]; submittedAt: Date }
+export interface McqAnswer { _id: ObjectId; examId: ObjectId; userId: ObjectId; choices: Record<string, number>; submittedAt: Date }
+export type FileType = 'pdf' | 'doc' | 'docx';
+
+/** Files of exams whose marking ended before this moment are deleted. */
+export const filesExpireBefore = () => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+export function toId(id: string) {
+  if (!/^[0-9a-f]{24}$/i.test(id)) throw new NotFoundException('Not found.');
+  return new ObjectId(id);
+}
+
+@Injectable()
+export class Db implements OnModuleInit, OnApplicationShutdown {
+  private client = new MongoClient(required('MONGODB_URI'), { maxPoolSize: 10 });
+  // Uses the database named in the connection string, or "itexams" when it names none.
+  private db = this.client.db(this.client.options.dbName === 'test' ? 'itexams' : undefined);
+  users = this.db.collection<User>('users');
+  exams = this.db.collection<Exam>('exams');
+  questions = this.db.collection<Upload>('questions');
+  answers = this.db.collection<Upload>('answers');
+  marks = this.db.collection<Mark>('marks');
+  mcqSets = this.db.collection<McqSet>('mcqSets');
+  mcqAnswers = this.db.collection<McqAnswer>('mcqAnswers');
+  pendingUploads = this.db.collection<PendingUpload>('pendingUploads');
+  loginAttempts = this.db.collection<LoginAttempts>('loginAttempts');
+
+  async onModuleInit() {
+    await Promise.all([
+      this.users.createIndex({ login: 1 }, { unique: true }),
+      this.questions.createIndex({ examId: 1, userId: 1 }, { unique: true }),
+      this.answers.createIndex({ examId: 1, userId: 1 }, { unique: true }),
+      this.mcqSets.createIndex({ examId: 1, userId: 1 }, { unique: true }),
+      this.mcqAnswers.createIndex({ examId: 1, userId: 1 }, { unique: true }),
+      this.loginAttempts.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      this.marks.createIndex({ answerId: 1, markerId: 1 }, { unique: true }),
+    ]);
+    if (await this.users.findOne({ role: 'admin' })) return;
+    const password = required('ADMIN_PASSWORD');
+    if (password.length < 8) throw new Error('ADMIN_PASSWORD must have at least 8 characters.');
+    await this.users.insertOne({
+      _id: new ObjectId(), name: 'Admin', login: required('ADMIN_LOGIN').trim().toLowerCase(),
+      passwordHash: await hashPassword(password), role: 'admin',
+    });
+  }
+
+  onApplicationShutdown() { return this.client.close(); }
+
+  async exam(id: string, type?: ExamType): Promise<Exam> {
+    const exam = await this.exams.findOne({ _id: toId(id) });
+    if (!exam) throw new NotFoundException('Exam not found.');
+    if (type && exam.type !== type) throw new BadRequestException(`This is not ${type === 'mcq' ? 'an MCQ' : 'a written'} exam.`);
+    return exam;
+  }
+
+  async names() {
+    return new Map((await this.users.find().toArray()).map((u) => [String(u._id), u.name]));
+  }
+}
+
+export function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is missing. Set it in .env (see .env.example).`);
+  return value;
+}

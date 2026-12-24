@@ -1,0 +1,109 @@
+import { type FormEvent, useState } from 'react';
+import { api, type Exam, useAction, useLoad } from './api';
+
+const fields = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+
+const dates = [
+  ['questionDeadline', 'Question deadline'], ['startsAt', 'Exam start'],
+  ['answerDeadline', 'Answer deadline'], ['markingDeadline', 'Marking deadline'],
+] as const;
+
+/** ISO time to the local "YYYY-MM-DDTHH:mm" that a datetime-local input needs. */
+function toInput(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string) => void }) {
+  const { busy, message, run } = useAction();
+  const [type, setType] = useState(exam?.type ?? 'written');
+  // MCQ exams mark themselves, so they have no marking deadline.
+  const shown = dates.filter(([key]) => type === 'written' || key !== 'markingDeadline');
+  function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = fields(e);
+    const body = { ...f, totalMarks: Number(f.totalMarks), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
+    void run(async () => {
+      if (exam) {
+        await api('PUT', `/exams/${exam.id}`, body);
+        onSaved(exam.id);
+      } else onSaved((await api<{ id: string }>('POST', '/exams', body)).id);
+    });
+  }
+  return (
+    <form onSubmit={save} className="stack">
+      {!exam && (
+        <fieldset>
+          <legend>Type</legend>
+          <label className="choice"><input type="radio" name="type" value="written" checked={type === 'written'} onChange={() => setType('written')} /><span>Written: people upload questions and answer scripts, then mark each other</span></label>
+          <label className="choice"><input type="radio" name="type" value="mcq" checked={type === 'mcq'} onChange={() => setType('mcq')} /><span>MCQ: people write questions here, answer on screen, and marks are automatic</span></label>
+        </fieldset>
+      )}
+      <label>Title<input name="title" required maxLength={150} defaultValue={exam?.title} /></label>
+      <label>Details<textarea name="details" rows={4} maxLength={5000} defaultValue={exam?.details} placeholder="Syllabus, rules, anything people should know" /></label>
+      <label>Total marks<input name="totalMarks" type="number" required min="1" max="10000" step="any" defaultValue={exam?.totalMarks} /></label>
+      <div className="two">
+        {shown.map(([key, label]) => (
+          <label key={key}>{label}<input name={key} type="datetime-local" required defaultValue={toInput(exam?.[key])} /></label>
+        ))}
+      </div>
+      <p className="hint">Times are in your local time zone and must be in this order.</p>
+      <button className="primary" disabled={busy}>{exam ? 'Save changes' : 'Create exam'}</button>
+      {message && <p role="status" className="error">{message.text}</p>}
+    </form>
+  );
+}
+
+interface Person { id: string; name: string; login: string }
+
+export function People() {
+  const { data, error, reload } = useLoad<Person[]>('/users');
+  const { busy, message, run } = useAction();
+  function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = fields(e);
+    void run(async () => { await api('POST', '/users', f); form.reset(); await reload(); }, `Account created for ${f.name}. Give them their login and password.`);
+  }
+  return (
+    <main>
+      <h1>People</h1>
+      <form onSubmit={add} className="stack">
+        <div className="two">
+          <label>Name<input name="name" required maxLength={80} autoComplete="off" /></label>
+          <label>Login<input name="login" required maxLength={80} autoComplete="off" autoCapitalize="none" /></label>
+        </div>
+        <label>Password<input name="password" required minLength={8} maxLength={200} autoComplete="off" /></label>
+        <button className="primary" disabled={busy}>Create account</button>
+        {message && <p role="status" className={message.ok ? 'ok' : 'error'}>{message.text}</p>}
+      </form>
+      {error && <p className="error">{error}</p>}
+      {data?.length === 0 && <p>No accounts yet. Create one above. To sit exams yourself, make a second account for yourself here.</p>}
+      <ul className="rows">{data?.map((p) => <PersonRow key={p.id} person={p} />)}</ul>
+    </main>
+  );
+}
+
+function PersonRow({ person }: { person: Person }) {
+  const { busy, message, run } = useAction();
+  function reset(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = fields(e);
+    void run(async () => { await api('POST', `/users/${person.id}/password`, f); form.reset(); }, 'Password changed.');
+  }
+  return (
+    <li>
+      <div><strong>{person.name}</strong> <span className="hint">{person.login}</span></div>
+      <details>
+        <summary>Reset password</summary>
+        <form onSubmit={reset} className="inline">
+          <input name="password" aria-label={`New password for ${person.name}`} required minLength={8} maxLength={200} autoComplete="off" />
+          <button disabled={busy}>Change password</button>
+        </form>
+        {message && <p role="status" className={message.ok ? 'ok' : 'error'}>{message.text}</p>}
+      </details>
+    </li>
+  );
+}

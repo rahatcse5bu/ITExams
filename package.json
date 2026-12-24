@@ -1,0 +1,37 @@
+{
+  "name": "itexams",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "tsc -p . && tsc -p web && vite build web",
+    "start": "node --env-file-if-exists=.env dist/server/main.js",
+    "dev:web": "vite web",
+    "test": "tsc -p . && node --test dist/server/*.test.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/jwt": "^12.0.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@vercel/blob": "^3.0.1",
+    "mongodb": "^7.10.1",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "mongodb-memory-server": "^12.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
