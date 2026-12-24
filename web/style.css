@@ -92,7 +92,9 @@ summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; color: var(--dee
 input, textarea { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; background: var(--paper); border: 1.5px solid var(--edge); }
 input:focus, textarea:focus { border-color: var(--teal); }
 .stack { display: grid; gap: 1.1rem; justify-items: start; }
-.stack > label, .stack > .two { width: 100%; }
+.stack > label, .stack > div { width: 100%; }
+input[type='file'] { padding: 0.45rem; }
+input[type='file']::file-selector-button { font: inherit; font-weight: 600; color: #0e5a63; background: var(--tint); border: 0; border-radius: 4px; padding: 0.3rem 0.8rem; margin-right: 0.8rem; cursor: pointer; }
 .stack :is(p, h2) { margin: 0; }
 label:not(.button, .choice) { display: grid; gap: 0.3rem; font-weight: 600; }
 label input, label textarea { font-weight: 400; }

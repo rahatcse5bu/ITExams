@@ -79,20 +79,25 @@ export class ExamsController {
         others: sent.filter((s) => !s.userId.equals(me._id)).map((s) => names.get(String(s.userId)) ?? 'Unknown'),
       };
     };
-    return { now, exams: await Promise.all(exams.map(async ({ _id, ...exam }) => ({ id: _id, ...exam, sent: await senders({ _id, ...exam }) }))) };
+    return { now, exams: await Promise.all(exams.map(async (exam) => {
+      const { _id, instructions, ...rest } = exam;
+      return { id: _id, ...rest, hasInstructions: !!instructions, sent: await senders(exam) };
+    })) };
   }
 
   @AdminOnly() @Post('exams')
-  async create(@Body() body: Record<string, unknown>) {
+  async create(@Me() me: User, @Body() body: Record<string, unknown>) {
     const type = body?.type;
     if (type !== 'written' && type !== 'mcq') throw new BadRequestException('Choose written or MCQ.');
     const input = examInput(body, type);
-    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, title: await this.db.nextExamTitle(), ...input });
+    const instructions = await this.newInstructions(me, body.instructions) ?? null;
+    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, title: await this.db.nextExamTitle(), ...input, instructions });
+    if (instructions) await this.db.pendingUploads.deleteOne({ _id: instructions });
     return { id: insertedId };
   }
 
   @AdminOnly() @Put('exams/:id') @HttpCode(204)
-  async update(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+  async update(@Param('id') id: string, @Me() me: User, @Body() body: Record<string, unknown>) {
     const exam = await this.db.exam(id);
     const next = examInput(body, exam.type);
     if (next.totalMarks !== exam.totalMarks) {
@@ -101,12 +106,31 @@ export class ExamsController {
         throw new BadRequestException('Total marks cannot change after marking has begun.');
       }
     }
-    await this.db.exams.updateOne({ _id: exam._id }, { $set: next });
+    const instructions = await this.newInstructions(me, body.instructions);
+    await this.db.exams.updateOne({ _id: exam._id }, { $set: instructions === undefined ? next : { ...next, instructions } });
+    if (instructions) await this.db.pendingUploads.deleteOne({ _id: instructions });
+    if (instructions !== undefined && exam.instructions) await this.storage.remove([exam.instructions]);
+  }
+
+  /** The file is uploaded first and named when the exam is saved, so a failed upload never leaves an exam without it. */
+  @AdminOnly() @Post('instructions/uploads')
+  async startInstructions(@Me() me: User, @Body() body: Record<string, unknown>) {
+    if (body?.type !== 'pdf') throw new BadRequestException('Instructions must be a PDF or images.');
+    const pathname = `instructions/${randomUUID()}.pdf`;
+    await this.db.pendingUploads.insertOne({ _id: pathname, userId: me._id, kind: 'instructions', type: 'pdf', createdAt: new Date() });
+    return { pathname, token: await this.storage.uploadToken(pathname) };
+  }
+
+  @Get('exams/:id/instructions')
+  async instructions(@Param('id') id: string) {
+    const exam = await this.db.exam(id);
+    if (!exam.instructions) throw new NotFoundException('This exam has no instructions file.');
+    return send(await this.read(exam.instructions), 'pdf', `${exam.title} instructions`);
   }
 
   @Get('exams/:id')
   async detail(@Param('id') id: string, @Me() me: User) {
-    const { _id, ...exam } = await this.db.exam(id);
+    const { _id, instructions, ...exam } = await this.db.exam(id);
     const mine = { examId: _id, userId: me._id };
     const mcq = exam.type === 'mcq';
     const [question, answer, questionCount] = await Promise.all([
@@ -114,7 +138,7 @@ export class ExamsController {
       (mcq ? this.db.mcqSets : this.db.questions).countDocuments({ examId: _id }),
     ]);
     return {
-      now: new Date(), id: _id, ...exam, questionCount, filesDeleted: !mcq && exam.markingDeadline < filesExpireBefore(),
+      now: new Date(), id: _id, ...exam, hasInstructions: !!instructions, questionCount, filesDeleted: !mcq && exam.markingDeadline < filesExpireBefore(),
       myQuestion: question && { submittedAt: question.submittedAt },
       myAnswer: answer && { id: answer._id, submittedAt: answer.submittedAt },
     };
@@ -264,6 +288,15 @@ export class ExamsController {
         markedBy: received.map((m) => ({ name: names.get(String(m.markerId)), mark: m.mark })),
       };
     });
+  }
+
+  /** What to do with an exam's instructions: undefined keeps them, null removes them, and a path is a checked new file. */
+  private async newInstructions(me: User, pathname: unknown) {
+    if (pathname === undefined || pathname === null) return pathname;
+    const upload = await this.db.pendingUploads.findOne({ _id: String(pathname), userId: me._id, kind: 'instructions' });
+    if (!upload) throw new BadRequestException('Upload the instructions file first.');
+    await checkFile('pdf', await this.storage.read(upload._id));
+    return upload._id;
   }
 
   private read(file: string | null) {

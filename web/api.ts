@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 export interface Me { id: string; name: string; login: string; role: 'admin' | 'user' }
 export interface Exam {
   id: string; type: 'written' | 'mcq'; title: string; details: string; totalMarks: number;
-  questionDeadline: string; startsAt: string; answerDeadline: string; markingDeadline: string;
+  questionDeadline: string; startsAt: string; answerDeadline: string; markingDeadline: string; hasInstructions: boolean;
 }
 
 export class ApiError extends Error {

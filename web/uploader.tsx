@@ -27,6 +27,18 @@ async function combine(files: File[]): Promise<{ type: string; body: Blob }> {
   return { type: 'pdf', body: new Blob([pdf as BlobPart], { type: 'application/pdf' }) };
 }
 
+/** Makes one file of these and uploads it. Returns its path, which the server then checks and files. */
+export async function upload(files: File[], startPath: string, details: object, onPercent: (percent?: number) => void) {
+  const { type, body } = await combine(files);
+  if (body.size > MAX_MB * 1024 * 1024) throw new Error(`This is larger than ${MAX_MB} MB. Remove some pages or use smaller files.`);
+  const { pathname, token } = await api<{ pathname: string; token: string }>('POST', startPath, { ...details, type });
+  onPercent(0);
+  await put(pathname, body, { access: 'private', token, onUploadProgress: (p) => onPercent(Math.round(p.percentage)) })
+    .catch(() => { throw new Error('The upload did not finish. Check your connection and try again.'); })
+    .finally(() => onPercent(undefined));
+  return pathname;
+}
+
 /** Typed text stays on this device, so it can be changed and sent again until the deadline. */
 function loadDraft(key?: string): Block[] {
   try { return JSON.parse(localStorage.getItem(key ?? '') ?? '[]'); } catch { return []; }
@@ -75,13 +87,7 @@ export function Uploader({ examId, kind, word, draftKey, sendLabel, onSent }: { 
     setPages(next);
   }
   const send = () => run(async () => {
-    const { type, body } = await combine(pages.map((p) => p.file));
-    if (body.size > MAX_MB * 1024 * 1024) throw new Error(`This is larger than ${MAX_MB} MB. Remove some pages or use smaller files.`);
-    const { pathname, token } = await api<{ pathname: string; token: string }>('POST', `/exams/${examId}/uploads`, { kind, type });
-    setSent(0);
-    await put(pathname, body, { access: 'private', token, onUploadProgress: (p) => setSent(Math.round(p.percentage)) })
-      .catch(() => { throw new Error('The upload did not finish. Check your connection and try again.'); })
-      .finally(() => setSent(undefined));
+    const pathname = await upload(pages.map((p) => p.file), `/exams/${examId}/uploads`, { kind }, setSent);
     await api('POST', `/exams/${examId}/${kind}`, { pathname });
     setPages([]);
     await onSent();

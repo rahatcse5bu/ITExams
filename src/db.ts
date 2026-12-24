@@ -8,9 +8,11 @@ export type ExamType = 'written' | 'mcq';
 export interface Exam {
   _id: ObjectId; type: ExamType; title: string; details: string; totalMarks: number;
   questionDeadline: Date; startsAt: Date; answerDeadline: Date; markingDeadline: Date;
+  /** Path of the PDF that goes with the details. */
+  instructions?: string | null;
 }
 export interface Upload { _id: ObjectId; examId: ObjectId; userId: ObjectId; /** Null once the file has been deleted. */ file: string | null; type: FileType; submittedAt: Date }
-export interface PendingUpload { _id: string; examId: ObjectId; userId: ObjectId; kind: 'question' | 'answer'; type: FileType; createdAt: Date }
+export interface PendingUpload { _id: string; /** Missing for instructions, which are uploaded before their exam exists. */ examId?: ObjectId; userId: ObjectId; kind: 'question' | 'answer' | 'instructions'; type: FileType; createdAt: Date }
 export interface LoginAttempts { _id: string; count: number; expiresAt: Date }
 export interface Mark { _id: ObjectId; answerId: ObjectId; markerId: ObjectId; mark: number }
 export interface McqQuestion { id: string; text: string; options: string[]; correct: number }

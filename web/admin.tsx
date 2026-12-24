@@ -2,6 +2,8 @@ import { type FormEvent, useState } from 'react';
 import { duration } from '../src/duration';
 import { api, type Exam, useAction, useLoad } from './api';
 import { Head } from './head';
+import { preparePhoto } from './photo';
+import { upload } from './uploader';
 
 const fields = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 
@@ -20,6 +22,9 @@ function toInput(iso?: string) {
 export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string) => void }) {
   const { busy, message, run } = useAction();
   const [type, setType] = useState(exam?.type ?? 'written');
+  const [files, setFiles] = useState<File[]>([]);
+  const [remove, setRemove] = useState(false);
+  const [percent, setPercent] = useState<number>();
   // MCQ exams mark themselves, so they have no marking deadline.
   const shown = dates.filter(([key]) => type === 'written' || key !== 'markingDeadline');
   const [times, setTimes] = useState<Record<string, string>>(() => Object.fromEntries(dates.map(([key]) => [key, toInput(exam?.[key])])));
@@ -37,8 +42,15 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
     const wrong = shown.find((_, i) => check(i)?.ok === false);
     if (wrong) return (e.currentTarget.elements.namedItem(wrong[0]) as HTMLInputElement).focus();
     const f = fields(e);
-    const body = { ...f, totalMarks: Number(f.totalMarks), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
+    const details = { ...f, totalMarks: Number(f.totalMarks), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
     void run(async () => {
+      let instructions: string | null | undefined = remove ? null : undefined;
+      if (files.length) {
+        const ready: File[] = [];
+        for (const file of files) ready.push(file.type.startsWith('image/') ? await preparePhoto(file) : file);
+        instructions = await upload(ready, '/instructions/uploads', {}, setPercent);
+      }
+      const body = { ...details, instructions };
       if (exam) {
         await api('PUT', `/exams/${exam.id}`, body);
         onSaved(exam.id);
@@ -55,6 +67,14 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
         </fieldset>
       )}
       <label>Details<textarea name="details" rows={4} maxLength={5000} defaultValue={exam?.details} placeholder="Syllabus, rules, anything people should know" /></label>
+      <div>
+        <label>Instructions file (optional)<input type="file" multiple accept="image/jpeg,image/png,.pdf" aria-describedby="instructions-note" onChange={(e) => setFiles([...(e.target.files ?? [])])} /></label>
+        <p id="instructions-note" className="hint">A PDF or images, up to 50 MB. Several files become one PDF. Everyone can open it as soon as you save.{exam?.hasInstructions && ' A new file replaces the current one.'}</p>
+        {exam?.hasInstructions && <>
+          <a href={`/api/exams/${exam.id}/instructions`} target="_blank" rel="noreferrer">Open the current file</a>
+          {!files.length && <label className="choice"><input type="checkbox" checked={remove} onChange={() => setRemove(!remove)} />Remove the current file</label>}
+        </>}
+      </div>
       <label>Total marks<input name="totalMarks" type="number" required min="1" max="10000" step="any" defaultValue={exam?.totalMarks} /></label>
       <div className="two">
         {shown.map(([key, label], i) => {
@@ -68,7 +88,7 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
         })}
       </div>
       <p className="hint">Times are in your local time zone and must be in this order.</p>
-      <button className="primary" disabled={busy}>{exam ? 'Save changes' : 'Create exam'}</button>
+      <button className="primary" disabled={busy}>{percent !== undefined ? `Sending file, ${percent}%` : busy ? 'Working…' : exam ? 'Save changes' : 'Create exam'}</button>
       {message && <p role="status" className="error">{message.text}</p>}
     </form>
   );

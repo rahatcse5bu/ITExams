@@ -229,6 +229,45 @@ test('cleanup deletes files 30 days after marking ends, and keeps marks', async 
   assert.equal((await ana('GET', `/exams/${recent.id}`)).json.filesDeleted, false);
 });
 
+test('instructions: added, replaced, removed and cleaned up', async () => {
+  const admin = await login('boss', 'boss-password');
+  const ana = await login('ana', 'password-1');
+  const start = async (content?: string) => {
+    const { pathname } = (await admin('POST', '/instructions/uploads', { type: 'pdf' })).json;
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    blobs.set(pathname, content ? Buffer.from(content) : Buffer.from(await doc.save()));
+    return pathname as string;
+  };
+  const info = { type: 'mcq', details: '', totalMarks: 10, ...dates('questions') };
+  assert.equal((await ana('POST', '/instructions/uploads', { type: 'pdf' })).status, 403);
+  assert.equal((await admin('POST', '/instructions/uploads', { type: 'docx' })).status, 400);
+  assert.equal((await admin('POST', '/exams', { ...info, instructions: await start('not a pdf') })).status, 400);
+  assert.equal((await admin('POST', '/exams', { ...info, instructions: 'instructions/made-up.pdf' })).status, 400);
+
+  const first = await start();
+  const { id } = (await admin('POST', '/exams', { ...info, instructions: first })).json;
+  const seen = (await ana('GET', `/exams/${id}`)).json;
+  assert.deepEqual([seen.hasInstructions, 'instructions' in seen], [true, false]);
+  assert.equal((await ana('GET', `/exams/${id}/instructions`)).status, 200);
+  await admin('PUT', `/exams/${id}`, info);
+  assert.equal((await ana('GET', `/exams/${id}/instructions`)).status, 200);
+
+  const second = await start();
+  assert.equal((await admin('PUT', `/exams/${id}`, { ...info, instructions: second })).status, 204);
+  assert.deepEqual([blobs.has(first), blobs.has(second)], [false, true]);
+  assert.equal((await admin('PUT', `/exams/${id}`, { ...info, instructions: null })).status, 204);
+  assert.equal(blobs.has(second), false);
+  assert.equal((await ana('GET', `/exams/${id}/instructions`)).status, 404);
+
+  const third = await start();
+  const at = (h: number) => new Date(Date.now() - 31 * 86_400_000 + h * 3_600_000).toISOString();
+  await admin('PUT', `/exams/${id}`, { ...info, instructions: third, questionDeadline: at(0), startsAt: at(1), answerDeadline: at(2) });
+  await fetch(`${base}/cron/cleanup`, { headers: { authorization: 'Bearer cron-secret' } });
+  assert.equal(blobs.has(third), false);
+  assert.equal((await ana('GET', `/exams/${id}`)).json.hasInstructions, false);
+});
+
 test('blocks password guessing without locking out other logins', async () => {
   const attempt = async (login: string, password: string) =>
     (await fetch(`${base}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, password }) })).status;

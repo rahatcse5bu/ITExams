@@ -19,6 +19,7 @@ Items marked **[asked]** came from the project owner. Items marked **[approved]*
 **Admin** (the owner raised the need for one; the duties are **[approved]**)
 - Creates user accounts
 - Creates and edits exams: details, total marks, schedule and deadlines
+- Can attach a PDF or images to an exam's instructions. **[asked]** They become one PDF that every user can open as soon as the exam is saved. **[proposed]**
 - Can see all submissions and marks
 - Resets forgotten passwords, because there is no email **[proposed]**
 - Does not take part in exams, because the admin sees every question and mark. An owner who wants to sit exams uses a second, normal account. **[proposed]**
@@ -89,7 +90,7 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 - Final mark = right answers / questions in that user's paper x total marks. Wrong answers lose nothing. **[proposed]**
 
 ### 6. File cleanup
-- A daily job deletes question PDFs and answer scripts one month old. **[asked]**
+- A daily job deletes question PDFs and answer scripts one month old. **[asked]** Instruction files go at the same time. **[proposed]**
 - The month is 30 days counted from the exam's marking deadline, so files are never deleted while an exam still needs them. **[proposed]**
 - Marks, positions, the leaderboard and MCQ exams are kept. **[proposed]**
 - Uploads that were started but never submitted are deleted after a day. **[proposed]**
@@ -101,7 +102,7 @@ All **[approved]**.
 | Collection | Main fields |
 |---|---|
 | users | name, login, password hash, role |
-| exams | type, title, details, total marks, the four times |
+| exams | type, title, details, total marks, the four times, instructions file |
 | questions | exam, user, files; one per user per exam |
 | answers | exam, user, file; one per user per exam |
 | marks | answer, marker, mark; one per marker per answer |

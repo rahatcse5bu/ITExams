@@ -36,6 +36,7 @@ export function ExamPage({ id, me }: { id: string; me: Me }) {
       </Head>
       <Timeline exam={exam} phase={phase} />
       {exam.details && <p className="details">{exam.details}</p>}
+      {exam.hasInstructions && <a className="button" href={`/api/exams/${exam.id}/instructions`} target="_blank" rel="noreferrer">Open instructions</a>}
       {phase === 'results' && <Results exam={exam} />}
       {me.role === 'admin' ? <AdminView key={phase} exam={exam} reload={reload} /> : exam.type === 'mcq' ? <McqUserView key={phase} exam={exam} phase={phase} left={left} reload={reload} /> : <UserView key={phase} exam={exam} phase={phase} me={me} reload={reload} />}
     </main>

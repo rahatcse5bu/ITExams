@@ -25,6 +25,10 @@ export class CleanupController {
       await collection.updateMany({ _id: { $in: old.map((u) => u._id) } }, { $set: { file: null } });
       deleted += old.length;
     }
+    const files = exams.flatMap((e) => e.instructions ?? []);
+    await this.storage.remove(files);
+    await this.db.exams.updateMany({ instructions: { $in: files } }, { $set: { instructions: null } });
+    deleted += files.length;
     // Uploads that were started but never submitted.
     const abandoned = await this.db.pendingUploads.find({ createdAt: { $lt: new Date(Date.now() - DAY) } }).toArray();
     await this.storage.remove(abandoned.map((p) => p._id));
