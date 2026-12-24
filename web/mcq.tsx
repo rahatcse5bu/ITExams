@@ -1,4 +1,5 @@
 import { type FormEvent, useRef, useState } from 'react';
+import { parseQuestions, type PastedQuestion, SAMPLE } from '../src/mcqjson';
 import { api, useAction, useLoad, useUnsaved } from './api';
 
 interface Draft { key: number; text: string; options: string[]; correct: number | null }
@@ -25,6 +26,10 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
     setAdded(question.key);
     edit([...questions, question]);
   }
+  function paste(pasted: PastedQuestion[]) {
+    const written = questions.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
+    edit([...written, ...pasted.map((q) => ({ ...q, key: nextKey++ }))]);
+  }
   function save(e: FormEvent) {
     e.preventDefault();
     void run(async () => {
@@ -37,6 +42,7 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
     <section>
       <h2>Your questions</h2>
       <p>Write each question with four options and select the correct one. Everyone's questions are merged into one exam, and your own are left out of your paper.</p>
+      <PasteJson room={100 - questions.filter((q) => q.text.trim() || q.options.some((o) => o.trim())).length} disabled={busy} onAdd={paste} />
       <form onSubmit={save}>
         <ol className="questions">
           {questions.map((q, i) => (
@@ -63,6 +69,43 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
         {dirty && !busy && <p className="hint">You have changes that are not saved.</p>}
       </form>
     </section>
+  );
+}
+
+function PasteJson({ room, disabled, onAdd }: { room: number; disabled: boolean; onAdd: (questions: PastedQuestion[]) => void }) {
+  const [json, setJson] = useState('');
+  const [note, setNote] = useState('');
+  const { questions, errors } = json.trim() ? parseQuestions(json) : { questions: [], errors: [] };
+  if (questions.length > room) errors.push(`You can have 100 questions. There is room for ${room} more.`);
+  return (
+    <details className="zone paste">
+      <summary>Paste questions as JSON</summary>
+      <p>Copy this sample, change it, and paste it below. "answer" is the letter of the correct option: A is the first and D is the last.</p>
+      <pre tabIndex={0} aria-label="Sample JSON">{SAMPLE}</pre>
+      <button type="button" onClick={() => void navigator.clipboard.writeText(SAMPLE).then(() => setNote('Sample copied.'), () => setNote('Could not copy. Select the sample and copy it yourself.'))}>Copy sample</button>
+      <label>Your JSON<textarea rows={8} spellCheck={false} autoCapitalize="off" value={json} onChange={(e) => { setJson(e.target.value); setNote(''); }} /></label>
+      {errors.length > 0 && <ul className="error" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+      {questions.length > 0 && (
+        <>
+          <h3>Preview</h3>
+          <ol className="questions">
+            {questions.map((q, i) => (
+              <li key={i}>
+                <p className="question-text"><strong>{q.text}</strong></p>
+                {q.options.map((o, j) => <div key={j} className={`choice${j === q.correct ? ' correct' : ''}`}><span>{'ABCD'[j]}. {o}{j === q.correct && ' (correct)'}</span></div>)}
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="primary" disabled={disabled || errors.length > 0} onClick={() => {
+            onAdd(questions);
+            setJson('');
+            setNote(`Added ${questions.length} ${questions.length === 1 ? 'question' : 'questions'} below.`);
+          }}>Add {questions.length === 1 ? 'this question' : `these ${questions.length} questions`}</button>
+          {errors.length > 0 && <p className="hint">Fix the problems above first.</p>}
+        </>
+      )}
+      <p role="status" className="ok">{note}</p>
+    </details>
   );
 }
 

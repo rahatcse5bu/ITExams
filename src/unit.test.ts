@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { duration } from './duration.js';
+import { parseQuestions, SAMPLE } from './mcqjson.js';
 import { mergePdf } from './merge.js';
 import { checkFile } from './pdf.js';
 import { rank } from './ranking.js';
@@ -58,4 +59,17 @@ test('typeset wraps, indents, numbers lists and starts new pages', () => {
   const pages = typeset(Array.from({ length: 60 }, () => ({ type: 'p' as const, runs: [{ text: 'x' }] })), measure);
   assert.equal(pages.flat().length, 60);
   assert.ok(pages.length > 1 && pages.flat().every((p) => p.y <= PAGE.height - PAGE.margin));
+});
+
+test('pasted MCQ questions: the sample works and each mistake is named', () => {
+  const sample = parseQuestions(SAMPLE);
+  assert.deepEqual([sample.errors, sample.questions.map((q) => q.correct)], [[], [2, 1]]);
+  assert.equal(parseQuestions('```json\n' + SAMPLE + '\n```').questions.length, 2);
+  const good = { question: 'ক?', options: [1, 2, 3, 4], answer: 'd' };
+  assert.deepEqual(parseQuestions(JSON.stringify([good])).questions, [{ text: 'ক?', options: ['1', '2', '3', '4'], correct: 3 }]);
+  const bad = [{ ...good, question: ' ' }, { ...good, options: ['a', 'b'] }, { ...good, options: ['a', 'a', 'b', 'c'] }, { ...good, answer: '' }, { ...good, answer: 'AB' }, { ...good, answer: 'E' }, null];
+  const { questions, errors } = parseQuestions(JSON.stringify([good, ...bad]));
+  assert.equal(questions.length, 1);
+  assert.deepEqual(errors.map((e) => e.slice(0, 10)), bad.map((_, i) => `Question ${i + 2}`));
+  for (const text of ['[', '{}', '[]', 'null']) assert.equal(parseQuestions(text).errors.length, 1);
 });

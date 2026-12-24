@@ -83,6 +83,7 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 
 ### 5. MCQ exams
 - Before the question deadline, each user writes MCQ questions in the portal. They are merged automatically into one exam. **[asked]**
+- A user can also paste questions as JSON. The page shows a sample and a preview before adding them. **[asked]**
 - Each question has four options and one correct option. A user can set 1 to 100 questions and change them until the deadline. **[proposed]**
 - Users answer on screen. Each choice is saved as it is made and can be changed until the answer deadline. **[proposed]**
 - Marking is automatic, so there is no marking deadline. Results, the leaderboard and the correct answers open at the answer deadline. **[proposed]**
