@@ -63,11 +63,18 @@ test('a whole exam, with every phase enforced', async () => {
   assert.equal((await admin('POST', '/users', { name: 'x', login: 'ANA', password: 'password-1' })).status, 409);
   const [ana, bo, cy] = await Promise.all(['ana', 'bo', 'cy'].map((n) => login(n, 'password-1')));
 
-  const info = { type: 'written', title: 'Maths', details: 'Ch 1', totalMarks: 50 };
+  const info = { type: 'written', details: 'Ch 1', totalMarks: 50 };
   assert.equal((await ana('POST', '/exams', { ...info, ...dates('questions') })).status, 403);
   assert.equal((await admin('POST', '/exams', { ...info, ...dates('questions'), startsAt: new Date(0).toISOString() })).status, 400);
   const { id } = (await admin('POST', '/exams', { ...info, ...dates('questions') })).json;
   const phase = async (p: Parameters<typeof dates>[0]) => assert.equal((await admin('PUT', `/exams/${id}`, { ...info, ...dates(p) })).status, 204);
+
+  // Titles are numbered: refused exams use no number, edits keep the title, and simultaneous exams never share one.
+  const title = async (examId: string) => (await admin('GET', `/exams/${examId}`)).json.title;
+  await phase('questions');
+  assert.equal(await title(id), 'IT Exam-0001');
+  const more = await Promise.all([1, 2, 3].map(() => admin('POST', '/exams', { ...info, ...dates('questions') })));
+  assert.deepEqual((await Promise.all(more.map((r) => title(r.json.id)))).sort(), ['IT Exam-0002', 'IT Exam-0003', 'IT Exam-0004']);
 
   // Questions: replaceable, hidden until the start.
   assert.equal(await sendFile(ana, id, 'question', 5), 204);
@@ -130,7 +137,7 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   for (const n of ['dee', 'eli', 'fay']) await admin('POST', '/users', { name: n, login: n, password: 'password-1' });
   const [dee, eli, fay] = await Promise.all(['dee', 'eli', 'fay'].map((n) => login(n, 'password-1')));
   const mcqDates = (p: Parameters<typeof dates>[0]) => ({ ...dates(p), markingDeadline: undefined });
-  const info = { type: 'mcq', title: 'Quiz', details: '', totalMarks: 30 };
+  const info = { type: 'mcq', details: '', totalMarks: 30 };
   assert.equal((await admin('POST', '/exams', { ...info, type: 'x', ...mcqDates('questions') })).status, 400);
   const { id } = (await admin('POST', '/exams', { ...info, ...mcqDates('questions') })).json;
   const phase = async (p: Parameters<typeof dates>[0]) => assert.equal((await admin('PUT', `/exams/${id}`, { ...info, ...mcqDates(p) })).status, 204);
@@ -178,8 +185,8 @@ test('cleanup deletes files 30 days after marking ends, and keeps marks', async 
   const [ana, bo] = await Promise.all(['ana', 'bo'].map((n) => login(n, 'password-1')));
   const cleanup = (secret: string) => fetch(`${base}/cron/cleanup`, { headers: { authorization: `Bearer ${secret}` } });
   const run = async () => { const res = await cleanup('cron-secret'); assert.equal(res.status, 200); return res.json(); };
-  const make = async (title: string) => {
-    const info = { type: 'written', title, details: '', totalMarks: 10 };
+  const make = async () => {
+    const info = { type: 'written', details: '', totalMarks: 10 };
     const { id } = (await admin('POST', '/exams', { ...info, ...dates('questions') })).json;
     await sendFile(ana, id, 'question', 1);
     await admin('PUT', `/exams/${id}`, { ...info, ...dates('exam') });
@@ -193,8 +200,8 @@ test('cleanup deletes files 30 days after marking ends, and keeps marks', async 
     };
     return { id, script, endedDaysAgo };
   };
-  const old = await make('Old');
-  const recent = await make('Recent');
+  const old = await make();
+  const recent = await make();
   await old.endedDaysAgo(30);
   await recent.endedDaysAgo(29);
 

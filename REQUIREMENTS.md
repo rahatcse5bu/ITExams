@@ -18,7 +18,7 @@ Items marked **[asked]** came from the project owner. Items marked **[approved]*
 
 **Admin** (the owner raised the need for one; the duties are **[approved]**)
 - Creates user accounts
-- Creates and edits exams: title, details, total marks, schedule and deadlines
+- Creates and edits exams: details, total marks, schedule and deadlines
 - Can see all submissions and marks
 - Resets forgotten passwords, because there is no email **[proposed]**
 - Does not take part in exams, because the admin sees every question and mark. An owner who wants to sit exams uses a second, normal account. **[proposed]**
@@ -33,6 +33,8 @@ Items marked **[asked]** came from the project owner. Items marked **[approved]*
 The admin picks the type when creating an exam, and it cannot change afterwards. **[asked]**
 - **Written**: features 1 to 4 below.
 - **MCQ**: feature 5 below.
+
+Exams are titled automatically in the order they are created: IT Exam-0001, IT Exam-0002 and so on. Both types share one sequence. **[asked]**
 
 ## Exam timeline
 
@@ -103,6 +105,7 @@ All **[approved]**.
 | marks | answer, marker, mark; one per marker per answer |
 | pendingUploads | file path, exam, user; removed once submitted |
 | loginAttempts | address and login, count; removed after 15 minutes |
+| counters | the last exam number used |
 | mcqSets | exam, user, questions with options and correct option; one per user per exam |
 | mcqAnswers | exam, user, choices; one per user per exam |
 

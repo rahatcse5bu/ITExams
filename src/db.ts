@@ -16,6 +16,7 @@ export interface Mark { _id: ObjectId; answerId: ObjectId; markerId: ObjectId; m
 export interface McqQuestion { id: string; text: string; options: string[]; correct: number }
 export interface McqSet { _id: ObjectId; examId: ObjectId; userId: ObjectId; questions: McqQuestion[]; submittedAt: Date }
 export interface McqAnswer { _id: ObjectId; examId: ObjectId; userId: ObjectId; choices: Record<string, number>; submittedAt: Date }
+export interface Counter { _id: string; value: number }
 export type FileType = 'pdf' | 'doc' | 'docx';
 
 /** Files of exams whose marking ended before this moment are deleted. */
@@ -41,6 +42,7 @@ export class Db implements OnModuleInit, OnApplicationShutdown {
   mcqAnswers = this.db.collection<McqAnswer>('mcqAnswers');
   pendingUploads = this.db.collection<PendingUpload>('pendingUploads');
   loginAttempts = this.db.collection<LoginAttempts>('loginAttempts');
+  counters = this.db.collection<Counter>('counters');
 
   async onModuleInit() {
     await Promise.all([
@@ -68,6 +70,12 @@ export class Db implements OnModuleInit, OnApplicationShutdown {
     if (!exam) throw new NotFoundException('Exam not found.');
     if (type && exam.type !== type) throw new BadRequestException(`This is not ${type === 'mcq' ? 'an MCQ' : 'a written'} exam.`);
     return exam;
+  }
+
+  /** "IT Exam-0001", "IT Exam-0002" and so on. The database counts, so two exams never share a number. */
+  async nextExamTitle() {
+    const counter = await this.counters.findOneAndUpdate({ _id: 'exam' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
+    return `IT Exam-${String(counter!.value).padStart(4, '0')}`;
   }
 
   async names() {

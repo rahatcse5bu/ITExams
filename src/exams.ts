@@ -41,7 +41,7 @@ function examInput(body: Record<string, unknown> = {}, type: ExamType) {
     return value;
   };
   const exam = {
-    title: text(body.title, 'Title', 150), details: text(body.details ?? '', 'Details', 5000, 0), totalMarks: body.totalMarks as number,
+    details: text(body.details ?? '', 'Details', 5000, 0), totalMarks: body.totalMarks as number,
     questionDeadline: date('questionDeadline'), startsAt: date('startsAt'),
     answerDeadline: date('answerDeadline'),
     // MCQ exams mark themselves, so their results open at the answer deadline.
@@ -71,7 +71,8 @@ export class ExamsController {
   async create(@Body() body: Record<string, unknown>) {
     const type = body?.type;
     if (type !== 'written' && type !== 'mcq') throw new BadRequestException('Choose written or MCQ.');
-    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, ...examInput(body, type) });
+    const input = examInput(body, type);
+    const { insertedId } = await this.db.exams.insertOne({ _id: new ObjectId(), type, title: await this.db.nextExamTitle(), ...input });
     return { id: insertedId };
   }
 

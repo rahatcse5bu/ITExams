@@ -40,7 +40,6 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
           <label className="choice"><input type="radio" name="type" value="mcq" checked={type === 'mcq'} onChange={() => setType('mcq')} /><span>MCQ: people write questions here, answer on screen, and marks are automatic</span></label>
         </fieldset>
       )}
-      <label>Title<input name="title" required maxLength={150} defaultValue={exam?.title} /></label>
       <label>Details<textarea name="details" rows={4} maxLength={5000} defaultValue={exam?.details} placeholder="Syllabus, rules, anything people should know" /></label>
       <label>Total marks<input name="totalMarks" type="number" required min="1" max="10000" step="any" defaultValue={exam?.totalMarks} /></label>
       <div className="two">
