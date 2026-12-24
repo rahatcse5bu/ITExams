@@ -107,19 +107,45 @@ function Status({ exam, now }: { exam: Exam; now: number }) {
   );
 }
 
+interface Listed extends Exam { sent?: { mine: boolean; others: string[]; people: number } }
+
+/** Who has sent their questions or answers so far. */
+function Sent({ exam, now, admin }: { exam: Listed; now: number; admin: boolean }) {
+  if (!exam.sent) return null;
+  const { mine, others, people } = exam.sent;
+  const phase = phaseOf(exam, now);
+  const what = phase === 'questions' || phase === 'waiting' ? 'questions' : 'answers';
+  const names = mine ? ['You', ...others] : others;
+  // An MCQ answer is saved as it is chosen, so nobody "sends" the whole paper.
+  const verb = what === 'answers' && exam.type === 'mcq' ? 'answered' : `sent ${what}`;
+  return (
+    <div className="sent">
+      <p><strong>{names.length} of {people} {verb}</strong>{names.length > 0 && `: ${names.join(', ')}`}</p>
+      {!admin && !mine && <p className="todo">{phase === 'questions' || phase === 'exam' ? `You have not ${verb} yet.` : `You did not ${verb.replace('sent', 'send').replace('answered', 'answer')}.`}</p>}
+    </div>
+  );
+}
+
 function ExamList({ admin }: { admin: boolean }) {
-  const { data, error } = useLoad<{ now: string; exams: Exam[] }>('/exams');
-  if (error) return <main><p className="error">{error}</p></main>;
+  const { data, error, reload } = useLoad<{ now: string; exams: Listed[] }>('/exams');
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) void reload(); };
+    const timer = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [reload]);
+  if (error && !data) return <main><p className="error">{error}</p></main>;
   if (!data) return <main><p className="loading">Loading…</p></main>;
   const now = Date.parse(data.now);
   const finished = (e: Exam) => phaseOf(e, now) === 'results';
-  const list = (exams: Exam[]) => (
+  const list = (exams: Listed[]) => (
     <ul className="rows exams">
       {exams.map((e) => (
         <li key={e.id}>
           <div><a className="exam-link" href={`#/exam/${e.id}`}>{e.title}</a><p className="hint">{e.type === 'mcq' ? 'MCQ' : 'Written'}, {e.totalMarks} marks</p></div>
           <Track exam={e} now={now} />
           <Status exam={e} now={now} />
+          <Sent exam={e} now={now} admin={admin} />
         </li>
       ))}
     </ul>

@@ -27,6 +27,7 @@ Items marked **[asked]** came from the project owner. Items marked **[approved]*
 - Logs in and sees upcoming exams with schedules and details **[asked]**
 - Submits questions, submits an answer script, and marks other users' scripts **[asked]**
 - Sees their own final mark and the leaderboard **[asked]**
+- Sees on the exam list who has sent questions or answers for each exam **[asked]**, by name, and whether their own are still missing **[proposed]**
 
 ## Exam types
 

@@ -62,9 +62,24 @@ export class ExamsController {
   constructor(@Inject(Db) private db: Db, @Inject(Storage) private storage: Storage) {}
 
   @Get('exams')
-  async list() {
-    const exams = await this.db.exams.find().sort({ startsAt: -1 }).toArray();
-    return { now: new Date(), exams: exams.map(({ _id, ...exam }) => ({ id: _id, ...exam })) };
+  async list(@Me() me: User) {
+    const now = new Date();
+    const [exams, names, people] = await Promise.all([
+      this.db.exams.find().sort({ startsAt: -1 }).toArray(), this.db.names(), this.db.users.countDocuments({ role: 'user' }),
+    ]);
+    // Who has sent questions, or answers once the exam has started. Finished exams have a leaderboard instead.
+    const senders = async (exam: Exam) => {
+      if (now >= exam.markingDeadline) return;
+      const mcq = exam.type === 'mcq';
+      const from: Collection<{ examId: ObjectId; userId: ObjectId }> = now < exam.startsAt
+        ? (mcq ? this.db.mcqSets : this.db.questions) as never : (mcq ? this.db.mcqAnswers : this.db.answers) as never;
+      const sent = await from.find({ examId: exam._id }, { projection: { userId: 1 } }).sort({ _id: 1 }).toArray();
+      return {
+        mine: sent.some((s) => s.userId.equals(me._id)), people,
+        others: sent.filter((s) => !s.userId.equals(me._id)).map((s) => names.get(String(s.userId)) ?? 'Unknown'),
+      };
+    };
+    return { now, exams: await Promise.all(exams.map(async ({ _id, ...exam }) => ({ id: _id, ...exam, sent: await senders({ _id, ...exam }) }))) };
   }
 
   @AdminOnly() @Post('exams')

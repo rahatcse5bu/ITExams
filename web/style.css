@@ -137,6 +137,9 @@ input[type='radio'], input[type='checkbox'] { width: 1.25rem; height: 1.25rem; m
 .status.running strong { padding: 0.15rem 0.6rem; background: var(--teal); color: #fff; border-radius: 4px; }
 .status.running p { margin-top: 0.3rem; }
 
+.sent { grid-column: 1 / -1; font-size: 0.95rem; }
+.todo { color: var(--deep); font-weight: 600; }
+
 /* Shown only when loading is slow, so quick loads do not flicker. */
 .loading { animation: appear 0s 0.4s both; }
 @keyframes appear { from { visibility: hidden; } }

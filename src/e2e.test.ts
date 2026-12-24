@@ -84,6 +84,11 @@ test('a whole exam, with every phase enforced', async () => {
   assert.equal(await sendFile(ana, id, 'answer', 1), 403);
   assert.equal(await sendFile(admin, id, 'question', 1), 403);
 
+  // The exam list shows who has sent questions, then who has sent answers.
+  const sent = async (u: typeof ana) => (await u('GET', '/exams')).json.exams.find((e: { id: string }) => e.id === id).sent;
+  assert.deepEqual(await sent(ana), { mine: true, people: 3, others: ['bo'] });
+  assert.deepEqual(await sent(cy), { mine: false, people: 3, others: ['ana', 'bo'] });
+
   // A bad file, and someone else's upload, are both refused.
   assert.equal(await sendFile(cy, id, 'question', 1, Buffer.from('%PDF-1.7 broken')), 400);
   const stolen = (await cy('POST', `/exams/${id}/uploads`, { kind: 'question', type: 'pdf' })).json;
@@ -93,9 +98,11 @@ test('a whole exam, with every phase enforced', async () => {
 
   await phase('exam');
   assert.equal(await sendFile(ana, id, 'question', 1), 403);
+  assert.deepEqual(await sent(ana), { mine: false, people: 3, others: [] });
   const paper = await cy('GET', `/exams/${id}/questions.pdf`);
   assert.equal((await PDFDocument.load(paper.bytes)).getPageCount(), 3);
   for (const u of [ana, bo]) assert.equal(await sendFile(u, id, 'answer', 1), 204);
+  assert.deepEqual(await sent(cy), { mine: false, people: 3, others: ['ana', 'bo'] });
   const anaScript = (await ana('GET', `/exams/${id}`)).json.myAnswer.id;
   assert.equal((await ana('GET', `/answers/${anaScript}/file`)).status, 200);
   assert.equal((await bo('GET', `/answers/${anaScript}/file`)).status, 403);
@@ -116,6 +123,7 @@ test('a whole exam, with every phase enforced', async () => {
   assert.equal((await admin('PUT', `/exams/${id}`, { ...info, totalMarks: 20, ...dates('marking') })).status, 400);
 
   await phase('results');
+  assert.equal(await sent(ana), undefined);
   assert.equal((await bo('PUT', `/answers/${anaScript}/mark`, { mark: 0 })).status, 403);
   assert.deepEqual((await ana('GET', `/exams/${id}/results`)).json, [
     { name: 'ana', average: 42.5, position: 1, markCount: 2, isMe: true },
@@ -168,6 +176,7 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   assert.equal(await choose(fay, e1, 3), 204);
   assert.equal(await choose(dee, e1, 2), 204);
   assert.equal(await choose(eli, d1, 0), 204);
+  assert.deepEqual((await dee('GET', '/exams')).json.exams.find((e: { id: string }) => e.id === id).sent, { mine: true, people: 6, others: ['fay', 'eli'] });
   assert.equal((await fay('GET', `/exams/${id}/results`)).status, 403);
 
   await phase('results');
