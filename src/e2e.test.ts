@@ -168,27 +168,32 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   const paper = (await fay('GET', `/exams/${id}/mcq`)).json;
   assert.deepEqual(paper.map((x: { text: string }) => x.text), ['d1', 'd2', 'e1']);
   assert.ok(paper.every((x: object) => !('correct' in x)));
-  assert.deepEqual((await dee('GET', `/exams/${id}/mcq`)).json.map((x: { text: string }) => x.text), ['e1']);
+  // Writers get their own questions too, so everyone answers the same paper.
+  assert.deepEqual((await dee('GET', `/exams/${id}/mcq`)).json, paper);
   const [d1, d2, e1] = paper.map((x: { id: string }) => x.id);
   const choose = async (u: typeof dee, question: string, choice: unknown) => (await u('PUT', `/exams/${id}/mcq/${question}`, { choice })).status;
-  assert.equal(await choose(dee, d1, 0), 403);
   assert.equal(await choose(fay, d1, 7), 400);
   assert.equal(await choose(fay, 'x.y', 1), 404);
   assert.deepEqual(await Promise.all([choose(fay, d1, 0), choose(fay, d2, 1)]), [204, 204]);
   await choose(fay, e1, 2);
   assert.equal(await choose(fay, e1, 3), 204);
+  const submit = async (u: typeof dee) => (await u('PUT', `/exams/${id}/mcq-submission`)).status;
+  assert.deepEqual([await submit(fay), await submit(dee)], [204, 204]);
+  assert.equal(await choose(dee, d1, 0), 204);
   assert.equal(await choose(dee, e1, 2), 204);
   assert.equal(await choose(eli, d1, 0), 204);
-  assert.deepEqual((await dee('GET', '/exams')).json.exams.find((e: { id: string }) => e.id === id).sent, { mine: true, people: 6, others: ['fay', 'eli'] });
+  assert.deepEqual((await dee('GET', '/exams')).json.exams.find((e: { id: string }) => e.id === id).sent, { mine: true, people: 6, others: ['fay'] });
+  assert.equal((await eli('GET', `/exams/${id}`)).json.myAnswer.submitted, false);
   assert.equal((await fay('GET', `/exams/${id}/results`)).status, 403);
 
   await phase('results');
   assert.equal(await choose(fay, e1, 2), 403);
+  assert.equal(await submit(eli), 403);
   assert.equal((await fay('GET', `/exams/${id}/mcq`)).json[2].correct, 2);
   assert.deepEqual((await fay('GET', `/exams/${id}/results`)).json, [
-    { name: 'dee', average: 30, position: 1, correct: 1, total: 1, isMe: false },
-    { name: 'fay', average: 20, position: 2, correct: 2, total: 3, isMe: true },
-    { name: 'eli', average: 15, position: 3, correct: 1, total: 2, isMe: false },
+    { name: 'dee', average: 20, position: 1, correct: 2, total: 3, isMe: false },
+    { name: 'fay', average: 20, position: 1, correct: 2, total: 3, isMe: true },
+    { name: 'eli', average: 10, position: 3, correct: 1, total: 3, isMe: false },
   ]);
 });
 

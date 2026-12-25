@@ -73,7 +73,7 @@ export class ExamsController {
       const mcq = exam.type === 'mcq';
       const from: Collection<{ examId: ObjectId; userId: ObjectId }> = now < exam.startsAt
         ? (mcq ? this.db.mcqSets : this.db.questions) as never : (mcq ? this.db.mcqAnswers : this.db.answers) as never;
-      const sent = await from.find({ examId: exam._id }, { projection: { userId: 1 } }).sort({ _id: 1 }).toArray();
+      const sent = await from.find({ examId: exam._id, ...(mcq && now >= exam.startsAt ? { submitted: true } : {}) }, { projection: { userId: 1 } }).sort({ _id: 1 }).toArray();
       return {
         mine: sent.some((s) => s.userId.equals(me._id)), people,
         others: sent.filter((s) => !s.userId.equals(me._id)).map((s) => names.get(String(s.userId)) ?? 'Unknown'),
@@ -140,7 +140,7 @@ export class ExamsController {
     return {
       now: new Date(), id: _id, ...exam, hasInstructions: !!instructions, questionCount, filesDeleted: !mcq && exam.markingDeadline < filesExpireBefore(),
       myQuestion: question && { submittedAt: question.submittedAt },
-      myAnswer: answer && { id: answer._id, submittedAt: answer.submittedAt },
+      myAnswer: answer && { id: answer._id, submittedAt: answer.submittedAt, submitted: 'submitted' in answer },
     };
   }
 

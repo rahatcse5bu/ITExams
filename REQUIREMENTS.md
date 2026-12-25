@@ -87,8 +87,9 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 - Each question has four options and one correct option. A user can set 1 to 100 questions and change them until the deadline. **[proposed]**
 - Users answer on screen. Each choice is saved as it is made and can be changed until the answer deadline. **[proposed]**
 - Marking is automatic, so there is no marking deadline. Results, the leaderboard and the correct answers open at the answer deadline. **[proposed]**
-- A user's own questions are left out of their paper, because they know the answers. **[proposed]**
-- Final mark = right answers / questions in that user's paper x total marks. Wrong answers lose nothing. **[proposed]**
+- Everyone answers every question, including the ones they wrote. **[asked]**
+- A user submits their answers with a button. **[asked]** The exam list then shows them as submitted. Answers can still change until the deadline, and count even if the button was never pressed. **[proposed]**
+- Final mark = right answers / all questions x total marks. Wrong answers lose nothing. **[proposed]**
 
 ### 6. File cleanup
 - A daily job deletes question PDFs and answer scripts one month old. **[asked]** Instruction files go at the same time. **[proposed]**
@@ -111,7 +112,7 @@ All **[approved]**.
 | loginAttempts | address and login, count; removed after 15 minutes |
 | counters | the last exam number used for each type |
 | mcqSets | exam, user, questions with options and correct option; one per user per exam |
-| mcqAnswers | exam, user, choices; one per user per exam |
+| mcqAnswers | exam, user, choices, submitted; one per user per exam |
 
 Averages, MCQ marks and positions are calculated, not stored.
 

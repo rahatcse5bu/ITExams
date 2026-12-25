@@ -116,12 +116,11 @@ function Sent({ exam, now, admin }: { exam: Listed; now: number; admin: boolean 
   const phase = phaseOf(exam, now);
   const what = phase === 'questions' || phase === 'waiting' ? 'questions' : 'answers';
   const names = mine ? ['You', ...others] : others;
-  // An MCQ answer is saved as it is chosen, so nobody "sends" the whole paper.
-  const verb = what === 'answers' && exam.type === 'mcq' ? 'answered' : `sent ${what}`;
+  const verb = `${what === 'answers' && exam.type === 'mcq' ? 'submitted' : 'sent'} ${what}`;
   return (
     <div className="sent">
       <p><strong>{names.length} of {people} {verb}</strong>{names.length > 0 && `: ${names.join(', ')}`}</p>
-      {!admin && !mine && <p className="todo">{phase === 'questions' || phase === 'exam' ? `You have not ${verb} yet.` : `You did not ${verb.replace('sent', 'send').replace('answered', 'answer')}.`}</p>}
+      {!admin && !mine && <p className="todo">{phase === 'questions' || phase === 'exam' ? `You have not ${verb} yet.` : `You did not ${verb.replace('sent', 'send').replace('submitted', 'submit')}.`}</p>}
     </div>
   );
 }

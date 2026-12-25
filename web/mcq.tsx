@@ -41,7 +41,7 @@ function EditorForm({ examId, saved, onSaved }: { examId: string; saved: Omit<Dr
   return (
     <section>
       <h2>Your questions</h2>
-      <p>Write each question with four options and select the correct one. Everyone's questions are merged into one exam, and your own are left out of your paper.</p>
+      <p>Write each question with four options and select the correct one. Everyone's questions are merged into one exam, which everyone answers in full.</p>
       <PasteJson room={100 - questions.filter((q) => q.text.trim() || q.options.some((o) => o.trim())).length} disabled={busy} onAdd={paste} />
       <form onSubmit={save}>
         <ol className="questions">
@@ -111,20 +111,32 @@ function PasteJson({ room, disabled, onAdd }: { room: number; disabled: boolean;
 
 interface Question { id: string; text: string; options: string[]; choice: number | null; correct?: number }
 
-export function McqPaper({ examId, open, left, admin }: { examId: string; open: boolean; left?: string; admin?: boolean }) {
+export function McqPaper({ examId, open, left, admin, submitted, onSubmitted }: { examId: string; open: boolean; left?: string; admin?: boolean; submitted?: boolean; onSubmitted?: () => Promise<unknown> }) {
   const { data, error } = useLoad<Question[]>(`/exams/${examId}/mcq`);
   const [answered, setAnswered] = useState<Record<string, true>>({});
+  const { busy, message, run } = useAction();
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="loading">Loading…</p>;
   const count = data.filter((q) => q.choice !== null || answered[q.id]).length;
+  function submit() {
+    const missing = data!.length - count;
+    if (missing && !confirm(`${missing} ${missing === 1 ? 'question has' : 'questions have'} no answer. Submit anyway?`)) return;
+    void run(async () => { await api('PUT', `/exams/${examId}/mcq-submission`); await onSubmitted?.(); });
+  }
   return (
     <section>
       {!admin && <h2>{open ? 'Questions' : 'Correct answers'}</h2>}
-      {data.length === 0 && <p>There are no questions from other people in this exam.</p>}
-      {open && data.length > 0 && <p>Each answer is saved when you choose it, and you can change it until the deadline. Questions you wrote are left out.</p>}
+      {data.length === 0 && <p>Nobody sent questions for this exam.</p>}
+      {open && data.length > 0 && <p>Each answer is saved when you choose it, and you can change it until the deadline. Press "Submit my answers" at the end when you finish.</p>}
       <ol className="questions">
         {data.map((q, i) => <QuestionItem key={q.id} examId={examId} q={q} n={i + 1} open={open} admin={admin} onAnswered={() => setAnswered((a) => ({ ...a, [q.id]: true }))} />)}
       </ol>
+      {open && data.length > 0 && (
+        <div className="submit">
+          {!submitted && <button className="primary" disabled={busy} onClick={submit}>{busy ? 'Submitting…' : 'Submit my answers'}</button>}
+          <p role="status" className={message ? 'error' : 'ok'}>{message?.text ?? (submitted && 'Answers submitted. You can still change them until the deadline, and changes are saved.')}</p>
+        </div>
+      )}
       {open && data.length > 0 && <p className="progress"><span role="status">{count} of {data.length} answered</span><span>{left} left</span></p>}
     </section>
   );

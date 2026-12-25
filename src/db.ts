@@ -17,7 +17,7 @@ export interface LoginAttempts { _id: string; count: number; expiresAt: Date }
 export interface Mark { _id: ObjectId; answerId: ObjectId; markerId: ObjectId; mark: number }
 export interface McqQuestion { id: string; text: string; options: string[]; correct: number }
 export interface McqSet { _id: ObjectId; examId: ObjectId; userId: ObjectId; questions: McqQuestion[]; submittedAt: Date }
-export interface McqAnswer { _id: ObjectId; examId: ObjectId; userId: ObjectId; choices: Record<string, number>; submittedAt: Date }
+export interface McqAnswer { _id: ObjectId; examId: ObjectId; userId: ObjectId; choices: Record<string, number>; submittedAt: Date; /** Set by the submit button. Answers count without it. */ submitted?: boolean }
 export interface Counter { _id: string; value: number }
 export type FileType = 'pdf' | 'doc' | 'docx';
 

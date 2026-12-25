@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Put } from '@nestjs/common';
 import { Me, text, UserOnly } from './auth.js';
-import { Db, type Exam, type McqAnswer, type McqQuestion, type McqSet, type User } from './db.js';
+import { Db, type Exam, type McqQuestion, type User } from './db.js';
 import { ObjectId } from 'mongodb';
 
 function questionsInput(value: unknown): McqQuestion[] {
@@ -15,18 +15,21 @@ function questionsInput(value: unknown): McqQuestion[] {
   });
 }
 
-/** Counts right answers. Your own questions are left out, because you already know their answers. */
-export function score(sets: Pick<McqSet, 'userId' | 'questions'>[], answer: Pick<McqAnswer, 'userId' | 'choices'>) {
-  const questions = sets.filter((s) => !s.userId.equals(answer.userId)).flatMap((s) => s.questions);
-  return { correct: questions.filter((q) => answer.choices[q.id] === q.correct).length, total: questions.length };
+function checkRunning(exam: Exam) {
+  const now = new Date();
+  if (now < exam.startsAt) throw new ForbiddenException('The exam has not started.');
+  if (now >= exam.answerDeadline) throw new ForbiddenException('The answer deadline has passed.');
+  return now;
 }
 
 export async function mcqScores(db: Db, exam: Exam) {
   const [sets, answers, names] = await Promise.all([
     db.mcqSets.find({ examId: exam._id }).toArray(), db.mcqAnswers.find({ examId: exam._id }).toArray(), db.names(),
   ]);
+  const questions = sets.flatMap((s) => s.questions);
+  const total = questions.length;
   return answers.map((a) => {
-    const { correct, total } = score(sets, a);
+    const correct = questions.filter((q) => a.choices[q.id] === q.correct).length;
     return { userId: a.userId, name: names.get(String(a.userId)) ?? 'Unknown', marks: total ? [(correct / total) * exam.totalMarks] : [], correct, total };
   });
 }
@@ -61,7 +64,7 @@ export class McqController {
       this.db.mcqAnswers.findOne({ examId: exam._id, userId: me._id }),
     ]);
     const showCorrect = admin || now >= exam.answerDeadline;
-    return sets.filter((s) => !s.userId.equals(me._id)).flatMap((s) => s.questions).map(({ correct, ...q }) => ({
+    return sets.flatMap((s) => s.questions).map(({ correct, ...q }) => ({
       ...q, choice: answer?.choices[q.id] ?? null, ...(showCorrect ? { correct } : {}),
     }));
   }
@@ -70,16 +73,20 @@ export class McqController {
   @UserOnly() @Put('mcq/:questionId') @HttpCode(204)
   async choose(@Param('id') id: string, @Param('questionId') questionId: string, @Me() me: User, @Body() body: Record<string, unknown> = {}) {
     const exam = await this.db.exam(id, 'mcq');
-    const now = new Date();
-    if (now < exam.startsAt) throw new ForbiddenException('The exam has not started.');
-    if (now >= exam.answerDeadline) throw new ForbiddenException('The answer deadline has passed.');
+    const now = checkRunning(exam);
     if (![0, 1, 2, 3].includes(body.choice as number)) throw new BadRequestException('Choose one of the four options.');
     // Matching a stored question also makes the id safe to use in the field path below.
-    const set = await this.db.mcqSets.findOne({ examId: exam._id, 'questions.id': questionId });
-    if (!set) throw new NotFoundException('Question not found.');
-    if (set.userId.equals(me._id)) throw new ForbiddenException('You cannot answer your own question.');
+    if (!await this.db.mcqSets.findOne({ examId: exam._id, 'questions.id': questionId })) throw new NotFoundException('Question not found.');
     await this.db.mcqAnswers.updateOne(
       { examId: exam._id, userId: me._id }, { $set: { [`choices.${questionId}`]: body.choice as number, submittedAt: now } }, { upsert: true },
     );
+  }
+
+  /** Tells everyone this user has finished. Choices are already saved, and can still change until the deadline. */
+  @UserOnly() @Put('mcq-submission') @HttpCode(204)
+  async submit(@Param('id') id: string, @Me() me: User) {
+    const exam = await this.db.exam(id, 'mcq');
+    const submittedAt = checkRunning(exam);
+    await this.db.mcqAnswers.updateOne({ examId: exam._id, userId: me._id }, { $set: { submitted: true, submittedAt }, $setOnInsert: { choices: {} } }, { upsert: true });
   }
 }

@@ -9,7 +9,7 @@ import { Uploader } from './uploader';
 interface Detail extends Exam {
   now: string; questionCount: number; filesDeleted: boolean;
   myQuestion: { submittedAt: string } | null;
-  myAnswer: { id: string; submittedAt: string } | null;
+  myAnswer: { id: string; submittedAt: string; submitted: boolean } | null;
 }
 
 export function ExamPage({ id, me }: { id: string; me: Me }) {
@@ -112,7 +112,7 @@ function McqUserView({ exam, phase, left, reload }: { exam: Detail; phase: Phase
   if (phase === 'waiting') {
     return <section><h2>Your questions</h2><p>{exam.myQuestion ? 'Your questions are in.' : 'You did not send questions for this exam.'} Everyone's questions open here at {when(exam.startsAt)}.</p></section>;
   }
-  return <McqPaper examId={exam.id} open={phase === 'exam'} left={left} />;
+  return <McqPaper examId={exam.id} open={phase === 'exam'} left={left} submitted={exam.myAnswer?.submitted} onSubmitted={reload} />;
 }
 
 interface Script { id: string; name: string; type: string; myMark: number | null }
@@ -170,7 +170,7 @@ function Results({ exam }: { exam: Exam }) {
         <div className="final">
           <span className="circled">{mine.average ?? '?'}</span>
           <p>{mine.average === null
-            ? exam.type === 'mcq' ? 'There were no questions from other people for you to answer, so you have no position.' : 'Nobody marked your script, so it has no position.'
+            ? exam.type === 'mcq' ? 'This exam had no questions, so you have no position.' : 'Nobody marked your script, so it has no position.'
             : `Your final mark out of ${exam.totalMarks}. ${exam.type === 'mcq' ? `You got ${mine.correct} of ${mine.total} right.` : `It is the average of ${mine.markCount} ${mine.markCount === 1 ? 'mark' : 'marks'}.`}`}</p>
         </div>
       )}
