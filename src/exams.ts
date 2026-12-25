@@ -46,7 +46,7 @@ function examInput(body: Record<string, unknown> = {}, type: ExamType) {
     answerDeadline: date('answerDeadline'),
     // MCQ exams mark themselves, so their results open at the answer deadline.
     markingDeadline: date(type === 'mcq' ? 'answerDeadline' : 'markingDeadline'),
-    ...(type === 'mcq' ? { negativeMarks: body.negativeMarks as number } : {}),
+    ...(type === 'mcq' ? { negativeMarks: body.negativeMarks as number, shuffle: body.shuffle === true } : {}),
   };
   if (typeof exam.totalMarks !== 'number' || !(exam.totalMarks > 0 && exam.totalMarks <= 10000)) {
     throw new BadRequestException('Total marks must be between 1 and 10000.');

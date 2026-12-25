@@ -203,6 +203,25 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   ]);
 });
 
+test('shuffled MCQ questions: a steady order of their own for each user', async () => {
+  const admin = await login('boss', 'boss-password');
+  const [dee, eli] = await Promise.all(['dee', 'eli'].map((n) => login(n, 'password-1')));
+  const info = { type: 'mcq', details: '', totalMarks: 10, negativeMarks: 0, shuffle: true };
+  const { id } = (await admin('POST', '/exams', { ...info, ...dates('questions') })).json;
+  const written = Array.from({ length: 20 }, (_, i) => `q${i}`);
+  await dee('PUT', `/exams/${id}/my-mcq`, { questions: written.map((text) => ({ text, options: ['a', 'b', 'c', 'd'], correct: 0 })) });
+  await admin('PUT', `/exams/${id}`, { ...info, ...dates('exam') });
+  const order = async (u: typeof dee) => (await u('GET', `/exams/${id}/mcq`)).json.map((x: { text: string }) => x.text);
+  const [first, other] = [await order(dee), await order(eli)];
+  assert.notDeepEqual(first, written);
+  assert.notDeepEqual(first, other);
+  assert.deepEqual([...first].sort(), [...written].sort());
+  assert.deepEqual(await order(dee), first);
+  assert.deepEqual(await order(admin), written);
+  await admin('PUT', `/exams/${id}`, { ...info, shuffle: false, ...dates('exam') });
+  assert.deepEqual(await order(dee), written);
+});
+
 test('cleanup deletes files 30 days after marking ends, and keeps marks', async () => {
   const admin = await login('boss', 'boss-password');
   const [ana, bo] = await Promise.all(['ana', 'bo'].map((n) => login(n, 'password-1')));

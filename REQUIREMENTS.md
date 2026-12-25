@@ -89,6 +89,7 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 - Marking is automatic, so there is no marking deadline. Results, the leaderboard and the correct answers open at the answer deadline. **[proposed]**
 - Everyone answers every question, including the ones they wrote. **[asked]**
 - A user submits their answers with a button. **[asked]** The exam list then shows them as submitted. Answers can still change until the deadline, and count even if the button was never pressed. **[proposed]**
+- The admin can turn question shuffling on or off for each MCQ exam. **[asked]** Each user then gets their own order, which stays the same on every visit. It is off by default, and the order of the four options does not change. **[proposed]**
 - The admin sets negative marks for each MCQ exam, 0.25 by default. **[asked]** It is what a wrong answer loses when a right answer is worth 1, from 0 to 1. Unanswered questions lose nothing, and a user can clear an answer. **[proposed]**
 - Final mark = (right answers - wrong answers x negative marks) / all questions x total marks. It can be below 0. **[proposed]**
 
@@ -105,7 +106,7 @@ All **[approved]**.
 | Collection | Main fields |
 |---|---|
 | users | name, login, password hash, role |
-| exams | type, title, details, total marks, negative marks, the four times, instructions file |
+| exams | type, title, details, total marks, negative marks, shuffle, the four times, instructions file |
 | questions | exam, user, files; one per user per exam |
 | answers | exam, user, file; one per user per exam |
 | marks | answer, marker, mark; one per marker per answer |

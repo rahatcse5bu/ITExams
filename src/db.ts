@@ -10,6 +10,8 @@ export interface Exam {
   questionDeadline: Date; startsAt: Date; answerDeadline: Date; markingDeadline: Date;
   /** MCQ only: the share of one question's marks that a wrong answer loses. Missing on older exams, which lose nothing. */
   negativeMarks?: number;
+  /** MCQ only: each user gets the questions in their own order. */
+  shuffle?: boolean;
   /** Path of the PDF that goes with the details. */
   instructions?: string | null;
 }

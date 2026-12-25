@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Put } from '@nestjs/common';
 import { Me, text, UserOnly } from './auth.js';
 import { Db, type Exam, type McqQuestion, type User } from './db.js';
@@ -67,7 +68,13 @@ export class McqController {
       this.db.mcqAnswers.findOne({ examId: exam._id, userId: me._id }),
     ]);
     const showCorrect = admin || now >= exam.answerDeadline;
-    return sets.flatMap((s) => s.questions).map(({ correct, ...q }) => ({
+    const questions = sets.flatMap((s) => s.questions);
+    if (exam.shuffle && !admin) {
+      // Sorting by a hash gives each user their own order, and the same one on every visit.
+      const order = new Map(questions.map((q) => [q.id, createHash('sha256').update(`${me._id}${q.id}`).digest('hex')]));
+      questions.sort((a, b) => (order.get(a.id)! < order.get(b.id)! ? -1 : 1));
+    }
+    return questions.map(({ correct, ...q }) => ({
       ...q, choice: answer?.choices[q.id] ?? null, ...(showCorrect ? { correct } : {}),
     }));
   }
