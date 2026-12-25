@@ -89,7 +89,8 @@ The server enforces every deadline using its own clock. Times are stored in UTC 
 - Marking is automatic, so there is no marking deadline. Results, the leaderboard and the correct answers open at the answer deadline. **[proposed]**
 - Everyone answers every question, including the ones they wrote. **[asked]**
 - A user submits their answers with a button. **[asked]** The exam list then shows them as submitted. Answers can still change until the deadline, and count even if the button was never pressed. **[proposed]**
-- Final mark = right answers / all questions x total marks. Wrong answers lose nothing. **[proposed]**
+- The admin sets negative marks for each MCQ exam, 0.25 by default. **[asked]** It is what a wrong answer loses when a right answer is worth 1, from 0 to 1. Unanswered questions lose nothing, and a user can clear an answer. **[proposed]**
+- Final mark = (right answers - wrong answers x negative marks) / all questions x total marks. It can be below 0. **[proposed]**
 
 ### 6. File cleanup
 - A daily job deletes question PDFs and answer scripts one month old. **[asked]** Instruction files go at the same time. **[proposed]**
@@ -104,7 +105,7 @@ All **[approved]**.
 | Collection | Main fields |
 |---|---|
 | users | name, login, password hash, role |
-| exams | type, title, details, total marks, the four times, instructions file |
+| exams | type, title, details, total marks, negative marks, the four times, instructions file |
 | questions | exam, user, files; one per user per exam |
 | answers | exam, user, file; one per user per exam |
 | marks | answer, marker, mark; one per marker per answer |
@@ -130,7 +131,7 @@ All **[approved]**.
 
 ## Not in the first version
 
-Typed answers, pictures in MCQ questions, negative marking, question selection or editing, email or SMS notifications, live proctoring, native mobile apps. **[approved]**
+Typed answers, pictures in MCQ questions, question selection or editing, email or SMS notifications, live proctoring, native mobile apps. **[approved]**
 
 ## Decided
 

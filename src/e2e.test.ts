@@ -76,7 +76,7 @@ test('a whole exam, with every phase enforced', async () => {
   const more = await Promise.all([1, 2, 3].map(() => admin('POST', '/exams', { ...info, ...dates('questions') })));
   assert.deepEqual((await Promise.all(more.map((r) => title(r.json.id)))).sort(), ['IT Exam-0002', 'IT Exam-0003', 'IT Exam-0004']);
   // MCQ exams have their own numbers.
-  const mcq = await admin('POST', '/exams', { ...info, type: 'mcq', ...dates('questions') });
+  const mcq = await admin('POST', '/exams', { ...info, type: 'mcq', negativeMarks: 0, ...dates('questions') });
   assert.equal(await title(mcq.json.id), 'IT Exam-0001');
 
   // Questions: replaceable, hidden until the start.
@@ -148,8 +148,9 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   for (const n of ['dee', 'eli', 'fay']) await admin('POST', '/users', { name: n, login: n, password: 'password-1' });
   const [dee, eli, fay] = await Promise.all(['dee', 'eli', 'fay'].map((n) => login(n, 'password-1')));
   const mcqDates = (p: Parameters<typeof dates>[0]) => ({ ...dates(p), markingDeadline: undefined });
-  const info = { type: 'mcq', details: '', totalMarks: 30 };
+  const info = { type: 'mcq', details: '', totalMarks: 30, negativeMarks: 0.25 };
   assert.equal((await admin('POST', '/exams', { ...info, type: 'x', ...mcqDates('questions') })).status, 400);
+  for (const negativeMarks of [undefined, -1, 1.5, '0.25']) assert.equal((await admin('POST', '/exams', { ...info, negativeMarks, ...mcqDates('questions') })).status, 400);
   const { id } = (await admin('POST', '/exams', { ...info, ...mcqDates('questions') })).json;
   const phase = async (p: Parameters<typeof dates>[0]) => assert.equal((await admin('PUT', `/exams/${id}`, { ...info, ...mcqDates(p) })).status, 204);
   const q = (text: string, correct: unknown, options = ['a', 'b', 'c', 'd']) => ({ text, options, correct });
@@ -181,6 +182,11 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   assert.deepEqual([await submit(fay), await submit(dee)], [204, 204]);
   assert.equal(await choose(dee, d1, 0), 204);
   assert.equal(await choose(dee, e1, 2), 204);
+  // Clearing works before anything is answered, and a cleared answer is not a wrong one.
+  assert.equal(await choose(eli, d2, null), 204);
+  assert.equal(await choose(eli, d2, 3), 204);
+  assert.equal(await choose(eli, d2, null), 204);
+  assert.equal((await eli('GET', `/exams/${id}/mcq`)).json[1].choice, null);
   assert.equal(await choose(eli, d1, 0), 204);
   assert.deepEqual((await dee('GET', '/exams')).json.exams.find((e: { id: string }) => e.id === id).sent, { mine: true, people: 6, others: ['fay'] });
   assert.equal((await eli('GET', `/exams/${id}`)).json.myAnswer.submitted, false);
@@ -191,9 +197,9 @@ test('an MCQ exam: merged questions, hidden answers, automatic marks', async () 
   assert.equal(await submit(eli), 403);
   assert.equal((await fay('GET', `/exams/${id}/mcq`)).json[2].correct, 2);
   assert.deepEqual((await fay('GET', `/exams/${id}/results`)).json, [
-    { name: 'dee', average: 20, position: 1, correct: 2, total: 3, isMe: false },
-    { name: 'fay', average: 20, position: 1, correct: 2, total: 3, isMe: true },
-    { name: 'eli', average: 10, position: 3, correct: 1, total: 3, isMe: false },
+    { name: 'dee', average: 20, position: 1, correct: 2, wrong: 0, total: 3, isMe: false },
+    { name: 'fay', average: 17.5, position: 2, correct: 2, wrong: 1, total: 3, isMe: true },
+    { name: 'eli', average: 10, position: 3, correct: 1, wrong: 0, total: 3, isMe: false },
   ]);
 });
 
@@ -247,7 +253,7 @@ test('instructions: added, replaced, removed and cleaned up', async () => {
     blobs.set(pathname, content ? Buffer.from(content) : Buffer.from(await doc.save()));
     return pathname as string;
   };
-  const info = { type: 'mcq', details: '', totalMarks: 10, ...dates('questions') };
+  const info = { type: 'mcq', details: '', totalMarks: 10, negativeMarks: 0, ...dates('questions') };
   assert.equal((await ana('POST', '/instructions/uploads', { type: 'pdf' })).status, 403);
   assert.equal((await admin('POST', '/instructions/uploads', { type: 'docx' })).status, 400);
   assert.equal((await admin('POST', '/exams', { ...info, instructions: await start('not a pdf') })).status, 400);

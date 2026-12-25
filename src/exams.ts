@@ -46,9 +46,13 @@ function examInput(body: Record<string, unknown> = {}, type: ExamType) {
     answerDeadline: date('answerDeadline'),
     // MCQ exams mark themselves, so their results open at the answer deadline.
     markingDeadline: date(type === 'mcq' ? 'answerDeadline' : 'markingDeadline'),
+    ...(type === 'mcq' ? { negativeMarks: body.negativeMarks as number } : {}),
   };
   if (typeof exam.totalMarks !== 'number' || !(exam.totalMarks > 0 && exam.totalMarks <= 10000)) {
     throw new BadRequestException('Total marks must be between 1 and 10000.');
+  }
+  if (type === 'mcq' && (typeof exam.negativeMarks !== 'number' || !(exam.negativeMarks >= 0 && exam.negativeMarks <= 1))) {
+    throw new BadRequestException('Negative marks must be between 0 and 1.');
   }
   if (!(exam.questionDeadline <= exam.startsAt && exam.startsAt < exam.answerDeadline && (type === 'mcq' || exam.answerDeadline < exam.markingDeadline))) {
     throw new BadRequestException('Dates must be in the order shown on the form.');
@@ -242,7 +246,7 @@ export class ExamsController {
     const isMe = (r: { userId: ObjectId }) => r.userId.equals(me._id);
     if (exam.type === 'mcq') {
       return rank(await mcqScores(this.db, exam)).map((r) => ({
-        name: r.name, average: r.average, position: r.position, correct: r.correct, total: r.total, isMe: isMe(r),
+        name: r.name, average: r.average, position: r.position, correct: r.correct, wrong: r.wrong, total: r.total, isMe: isMe(r),
       }));
     }
     return rank(await this.scripts(exam)).map((r) => ({

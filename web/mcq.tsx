@@ -111,13 +111,13 @@ function PasteJson({ room, disabled, onAdd }: { room: number; disabled: boolean;
 
 interface Question { id: string; text: string; options: string[]; choice: number | null; correct?: number }
 
-export function McqPaper({ examId, open, left, admin, submitted, onSubmitted }: { examId: string; open: boolean; left?: string; admin?: boolean; submitted?: boolean; onSubmitted?: () => Promise<unknown> }) {
+export function McqPaper({ examId, negative, open, left, admin, submitted, onSubmitted }: { examId: string; negative?: number; open: boolean; left?: string; admin?: boolean; submitted?: boolean; onSubmitted?: () => Promise<unknown> }) {
   const { data, error } = useLoad<Question[]>(`/exams/${examId}/mcq`);
-  const [answered, setAnswered] = useState<Record<string, true>>({});
+  const [answered, setAnswered] = useState<Record<string, boolean>>({});
   const { busy, message, run } = useAction();
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="loading">Loading…</p>;
-  const count = data.filter((q) => q.choice !== null || answered[q.id]).length;
+  const count = data.filter((q) => answered[q.id] ?? q.choice !== null).length;
   function submit() {
     const missing = data!.length - count;
     if (missing && !confirm(`${missing} ${missing === 1 ? 'question has' : 'questions have'} no answer. Submit anyway?`)) return;
@@ -128,8 +128,9 @@ export function McqPaper({ examId, open, left, admin, submitted, onSubmitted }: 
       {!admin && <h2>{open ? 'Questions' : 'Correct answers'}</h2>}
       {data.length === 0 && <p>Nobody sent questions for this exam.</p>}
       {open && data.length > 0 && <p>Each answer is saved when you choose it, and you can change it until the deadline. Press "Submit my answers" at the end when you finish.</p>}
+      {open && !!negative && data.length > 0 && <p><strong>Each wrong answer takes away {negative} of a right answer.</strong> A question with no answer loses nothing.</p>}
       <ol className="questions">
-        {data.map((q, i) => <QuestionItem key={q.id} examId={examId} q={q} n={i + 1} open={open} admin={admin} onAnswered={() => setAnswered((a) => ({ ...a, [q.id]: true }))} />)}
+        {data.map((q, i) => <QuestionItem key={q.id} examId={examId} q={q} n={i + 1} open={open} admin={admin} onAnswered={(yes) => setAnswered((a) => ({ ...a, [q.id]: yes }))} />)}
       </ol>
       {open && data.length > 0 && (
         <div className="submit">
@@ -142,13 +143,13 @@ export function McqPaper({ examId, open, left, admin, submitted, onSubmitted }: 
   );
 }
 
-function QuestionItem({ examId, q, n, open, admin, onAnswered }: { examId: string; q: Question; n: number; open: boolean; admin?: boolean; onAnswered: () => void }) {
+function QuestionItem({ examId, q, n, open, admin, onAnswered }: { examId: string; q: Question; n: number; open: boolean; admin?: boolean; onAnswered: (answered: boolean) => void }) {
   const [choice, setChoice] = useState(q.choice);
   const [error, setError] = useState('');
   const saved = useRef(q.choice);
   const queue = useRef(Promise.resolve());
   const latest = useRef(0);
-  function choose(next: number) {
+  function choose(next: number | null) {
     setChoice(next);
     const turn = ++latest.current;
     // One at a time, so quick changes reach the server in the order they were made.
@@ -157,7 +158,7 @@ function QuestionItem({ examId, q, n, open, admin, onAnswered }: { examId: strin
         await api('PUT', `/exams/${examId}/mcq/${q.id}`, { choice: next });
         saved.current = next;
         setError('');
-        onAnswered();
+        onAnswered(next !== null);
       } catch (e) {
         if (turn === latest.current) setChoice(saved.current);
         setError(`This answer was not saved. ${(e as Error).message}`);
@@ -174,6 +175,7 @@ function QuestionItem({ examId, q, n, open, admin, onAnswered }: { examId: strin
             <span>{'ABCD'[j]}. {option}{!open && q.correct === j && ' (correct)'}{!open && !admin && choice === j && q.correct !== j && <b className="red"> (your answer)</b>}</span>
           </label>
         ))}
+        {open && choice !== null && <button type="button" aria-label={`Clear answer to question ${n}`} onClick={() => choose(null)}>Clear answer</button>}
         {!open && !admin && choice === null && <p className="hint">You did not answer this question.</p>}
         {error && <p role="alert" className="error">{error}</p>}
       </fieldset>

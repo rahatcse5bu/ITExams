@@ -42,7 +42,7 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
     const wrong = shown.find((_, i) => check(i)?.ok === false);
     if (wrong) return (e.currentTarget.elements.namedItem(wrong[0]) as HTMLInputElement).focus();
     const f = fields(e);
-    const details = { ...f, totalMarks: Number(f.totalMarks), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
+    const details = { ...f, totalMarks: Number(f.totalMarks), ...(type === 'mcq' ? { negativeMarks: Number(f.negativeMarks) } : {}), ...Object.fromEntries(shown.map(([key]) => [key, new Date(f[key]).toISOString()])) };
     void run(async () => {
       let instructions: string | null | undefined = remove ? null : undefined;
       if (files.length) {
@@ -76,6 +76,12 @@ export function ExamForm({ exam, onSaved }: { exam?: Exam; onSaved: (id: string)
         </>}
       </div>
       <label>Total marks<input name="totalMarks" type="number" required min="1" max="10000" step="any" defaultValue={exam?.totalMarks} /></label>
+      {type === 'mcq' && (
+        <div>
+          <label>Negative marks<input name="negativeMarks" type="number" required min="0" max="1" step="any" inputMode="decimal" aria-describedby="negative-note" defaultValue={exam ? exam.negativeMarks ?? 0 : 0.25} /></label>
+          <p id="negative-note" className="hint">Taken off for each wrong answer, when a right answer is worth 1. Set 0 for no negative marks.</p>
+        </div>
+      )}
       <div className="two">
         {shown.map(([key, label], i) => {
           const note = check(i);

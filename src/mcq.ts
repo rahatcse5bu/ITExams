@@ -29,8 +29,11 @@ export async function mcqScores(db: Db, exam: Exam) {
   const questions = sets.flatMap((s) => s.questions);
   const total = questions.length;
   return answers.map((a) => {
-    const correct = questions.filter((q) => a.choices[q.id] === q.correct).length;
-    return { userId: a.userId, name: names.get(String(a.userId)) ?? 'Unknown', marks: total ? [(correct / total) * exam.totalMarks] : [], correct, total };
+    const answered = questions.filter((q) => a.choices[q.id] !== undefined);
+    const correct = answered.filter((q) => a.choices[q.id] === q.correct).length;
+    const wrong = answered.length - correct;
+    const points = correct - wrong * (exam.negativeMarks ?? 0);
+    return { userId: a.userId, name: names.get(String(a.userId)) ?? 'Unknown', marks: total ? [(points / total) * exam.totalMarks] : [], correct, wrong, total };
   });
 }
 
@@ -74,12 +77,14 @@ export class McqController {
   async choose(@Param('id') id: string, @Param('questionId') questionId: string, @Me() me: User, @Body() body: Record<string, unknown> = {}) {
     const exam = await this.db.exam(id, 'mcq');
     const now = checkRunning(exam);
-    if (![0, 1, 2, 3].includes(body.choice as number)) throw new BadRequestException('Choose one of the four options.');
+    if (![null, 0, 1, 2, 3].includes(body.choice as number | null)) throw new BadRequestException('Choose one of the four options.');
     // Matching a stored question also makes the id safe to use in the field path below.
     if (!await this.db.mcqSets.findOne({ examId: exam._id, 'questions.id': questionId })) throw new NotFoundException('Question not found.');
-    await this.db.mcqAnswers.updateOne(
-      { examId: exam._id, userId: me._id }, { $set: { [`choices.${questionId}`]: body.choice as number, submittedAt: now } }, { upsert: true },
-    );
+    const mine = { examId: exam._id, userId: me._id };
+    const field = `choices.${questionId}`;
+    // Null clears the answer, so a wrong tap need not lose marks.
+    if (body.choice === null) await this.db.mcqAnswers.updateOne(mine, { $unset: { [field]: 1 }, $set: { submittedAt: now } });
+    else await this.db.mcqAnswers.updateOne(mine, { $set: { [field]: body.choice as number, submittedAt: now } }, { upsert: true });
   }
 
   /** Tells everyone this user has finished. Choices are already saved, and can still change until the deadline. */

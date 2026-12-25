@@ -31,7 +31,7 @@ export function ExamPage({ id, me }: { id: string; me: Me }) {
   const left = phase === 'results' ? '' : duration(Date.parse(exam[phaseEnd[phase]]) - now);
   return (
     <main>
-      <Head title={exam.title} back note={`${exam.type === 'mcq' ? 'MCQ' : 'Written'} exam, ${exam.totalMarks} marks`}>
+      <Head title={exam.title} back note={`${exam.type === 'mcq' ? 'MCQ' : 'Written'} exam, ${exam.totalMarks} marks${exam.negativeMarks ? `, ${exam.negativeMarks} negative` : ''}`}>
         {phase !== 'results' && <p className="countdown"><strong>{left}</strong> {countdown[phase]}</p>}
       </Head>
       <Timeline exam={exam} phase={phase} />
@@ -112,7 +112,7 @@ function McqUserView({ exam, phase, left, reload }: { exam: Detail; phase: Phase
   if (phase === 'waiting') {
     return <section><h2>Your questions</h2><p>{exam.myQuestion ? 'Your questions are in.' : 'You did not send questions for this exam.'} Everyone's questions open here at {when(exam.startsAt)}.</p></section>;
   }
-  return <McqPaper examId={exam.id} open={phase === 'exam'} left={left} submitted={exam.myAnswer?.submitted} onSubmitted={reload} />;
+  return <McqPaper examId={exam.id} negative={exam.negativeMarks} open={phase === 'exam'} left={left} submitted={exam.myAnswer?.submitted} onSubmitted={reload} />;
 }
 
 interface Script { id: string; name: string; type: string; myMark: number | null }
@@ -156,7 +156,7 @@ function MarkRow({ script, total, open, hasFile, onMarked }: { script: Script; t
   );
 }
 
-interface Result { name: string; average: number | null; position: number | null; markCount?: number; correct?: number; total?: number; isMe: boolean }
+interface Result { name: string; average: number | null; position: number | null; markCount?: number; correct?: number; wrong?: number; total?: number; isMe: boolean }
 
 function Results({ exam }: { exam: Exam }) {
   const { data, error } = useLoad<Result[]>(`/exams/${exam.id}/results`);
@@ -171,7 +171,7 @@ function Results({ exam }: { exam: Exam }) {
           <span className="circled">{mine.average ?? '?'}</span>
           <p>{mine.average === null
             ? exam.type === 'mcq' ? 'This exam had no questions, so you have no position.' : 'Nobody marked your script, so it has no position.'
-            : `Your final mark out of ${exam.totalMarks}. ${exam.type === 'mcq' ? `You got ${mine.correct} of ${mine.total} right.` : `It is the average of ${mine.markCount} ${mine.markCount === 1 ? 'mark' : 'marks'}.`}`}</p>
+            : `Your final mark out of ${exam.totalMarks}. ${exam.type === 'mcq' ? `You got ${mine.correct} of ${mine.total} right and ${mine.wrong} wrong.${exam.negativeMarks ? ` Each wrong answer took away ${exam.negativeMarks} of a right answer.` : ''}` : `It is the average of ${mine.markCount} ${mine.markCount === 1 ? 'mark' : 'marks'}.`}`}</p>
         </div>
       )}
       {!!data?.length && (
